@@ -10,6 +10,7 @@ from services.countdown_service import CountdownService
 from services.timezone_service import ZoneTime
 from ui import popup_utils
 from ui.main_window import DigitalClock
+from ui.reminder_window import ReminderWindow
 
 
 class TestSnoozeLabel(unittest.TestCase):
@@ -83,6 +84,39 @@ class TestReminderPopupSnooze(unittest.TestCase):
 
         callback.assert_called_once_with(5)
         self.assertFalse(popup.winfo_exists())
+
+
+class TestReminderWindowLayout(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls.root = tk.Tk()
+            cls.root.withdraw()
+        except tk.TclError as e:
+            raise unittest.SkipTest(f"No display available: {e}") from e
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.root.destroy()
+
+    def test_submit_buttons_remain_inside_window_below_quiet_option(self):
+        self.root.deiconify()
+        self.addCleanup(self.root.withdraw)
+        window = ReminderWindow(self.root, MagicMock(), geometry="400x500")
+        self.addCleanup(lambda: window.winfo_exists() and window.destroy())
+        self.root.update()
+
+        self.assertEqual(window._button_frame.pack_info()["side"], tk.BOTTOM)
+        self.assertEqual(window._quiet_override_check.pack_info()["side"], tk.BOTTOM)
+        window_bottom = window.winfo_rooty() + window.winfo_height()
+        for widget in (
+            window._quiet_override_check,
+            window._submit_button,
+            window._cancel_button,
+        ):
+            widget_bottom = widget.winfo_rooty() + widget.winfo_height()
+            self.assertLessEqual(widget_bottom, window_bottom)
+            self.assertTrue(widget.winfo_ismapped())
 
 
 class TestMainWindowHandlers(unittest.TestCase):

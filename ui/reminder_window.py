@@ -7,12 +7,14 @@ from typing import Any
 
 from ui.theme_utils import apply_themed_ttk_style, themed_error
 
+_MIN_SIZE = (400, 530)
+
 
 class ReminderWindow(tk.Toplevel):
     """一個用於設定提醒的彈出視窗。"""
 
     def __init__(self, parent: tk.Tk, callback: Callable, theme: dict[str, str] | None = None,
-                 reminder_to_edit: dict[str, Any] | None = None, geometry: str = "400x500") -> None:
+                 reminder_to_edit: dict[str, Any] | None = None, geometry: str = "400x530") -> None:
         """
         初始化提醒視窗。
 
@@ -30,6 +32,7 @@ class ReminderWindow(tk.Toplevel):
         self.transient(parent)
         self.title("編輯提醒" if reminder_to_edit else "設定提醒")
         self.geometry(geometry)
+        self.minsize(*_MIN_SIZE)
         self.resizable(False, False)
         # 不使用 grab_set，讓主時鐘仍可接收拖曳事件
 
@@ -60,9 +63,29 @@ class ReminderWindow(tk.Toplevel):
 
     def _create_widgets(self) -> None:
         """建立視窗中的所有元件。"""
-        # Apply Reminder.TFrame
         frame = ttk.Frame(self, padding="10", style='Reminder.TFrame')
         frame.pack(fill=tk.BOTH, expand=True)
+        self.allow_during_quiet_var = tk.BooleanVar(self, value=False)
+
+        # 先保留底部按鈕空間，避免訊息區擴展後把操作按鈕推出視窗
+        self._button_frame = ttk.Frame(frame, style='Reminder.TFrame')
+        self._button_frame.pack(side=tk.BOTTOM, fill=tk.X, pady=(10, 0))
+        self._submit_button = ttk.Button(
+            self._button_frame, text="設定完成", command=self.on_submit, style='Reminder.TButton'
+        )
+        self._submit_button.pack(side=tk.RIGHT, padx=5)
+        self._cancel_button = ttk.Button(
+            self._button_frame, text="取消", command=self.destroy, style='Reminder.TButton'
+        )
+        self._cancel_button.pack(side=tk.RIGHT)
+
+        self._quiet_override_check = ttk.Checkbutton(
+            frame,
+            text="專注／勿擾期間仍立即顯示此提醒",
+            variable=self.allow_during_quiet_var,
+            style='Reminder.TCheckbutton',
+        )
+        self._quiet_override_check.pack(side=tk.BOTTOM, anchor='w', pady=(2, 5))
 
         # 週期選擇
         weekday_frame = ttk.LabelFrame(frame, text="週期", padding="5", style='Reminder.TLabelframe')
@@ -139,29 +162,11 @@ class ReminderWindow(tk.Toplevel):
         # 提醒訊息
         msg_frame = ttk.LabelFrame(frame, text="提醒訊息", padding="5", style='Reminder.TLabelframe')
         msg_frame.pack(fill=tk.BOTH, expand=True, pady=5)
-        self.msg_entry = tk.Text(msg_frame, height=10, bg='white', fg='black', font='TkDefaultFont')
+        self.msg_entry = tk.Text(msg_frame, height=8, bg='white', fg='black', font='TkDefaultFont')
         self.msg_entry.pack(fill=tk.BOTH, expand=True)
         # 修正 Windows 數字鍵盤部分按鍵無法輸入的問題
         self.msg_entry.bind('<KP_Subtract>', lambda e: e.widget.insert(tk.INSERT, '-') or 'break')
         self.msg_entry.bind('<KP_Decimal>', lambda e: e.widget.insert(tk.INSERT, '.') or 'break')
-
-        self.allow_during_quiet_var = tk.BooleanVar(
-            self,
-            value=False,
-        )
-        ttk.Checkbutton(
-            frame,
-            text="專注／勿擾期間仍立即顯示此提醒",
-            variable=self.allow_during_quiet_var,
-            style='Reminder.TCheckbutton',
-        ).pack(anchor='w', pady=(2, 5))
-
-        # 按鈕
-        btn_frame = ttk.Frame(frame, style='Reminder.TFrame')
-        btn_frame.pack(fill=tk.X, pady=10)
-
-        ttk.Button(btn_frame, text="設定完成", command=self.on_submit, style='Reminder.TButton').pack(side=tk.RIGHT, padx=5)
-        ttk.Button(btn_frame, text="取消", command=self.destroy, style='Reminder.TButton').pack(side=tk.RIGHT)
 
     def _populate_time_options(self) -> None:
         """填入日期和時間的下拉選單選項。"""
