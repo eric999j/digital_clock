@@ -1,6 +1,6 @@
 """待辦事項新增／編輯對話框。"""
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from tkinter import ttk
 from typing import Any
 
@@ -24,6 +24,7 @@ class TodoEditDialog(tk.Toplevel):
         theme: dict[str, str] | None = None,
         task: TodoTask | None = None,
         parent_text: str | None = None,
+        project_names: Sequence[str] = (),
     ) -> None:
         """
         Args:
@@ -32,10 +33,12 @@ class TodoEditDialog(tk.Toplevel):
             theme: 時鐘主題配色
             task: 編輯對象；None 表示新增
             parent_text: 新增子項時顯示的父項內容
+            project_names: 現有專案名稱清單，供下拉選擇
         """
         super().__init__(parent)
         self._on_submit = on_submit
         self._task = task
+        self._project_names = tuple(project_names)
         self.theme = theme or {'bg': '#F0F0F0', 'fg': '#000000'}
         self.transient(parent)
         if task is not None:
@@ -91,7 +94,13 @@ class TodoEditDialog(tk.Toplevel):
 
         self._text_entry = ttk.Entry(form, textvariable=self._text_var, width=42, style=f'{STYLE_PREFIX}.TEntry')
         add_row("內容", self._text_entry)
-        add_row("專案", ttk.Entry(form, textvariable=self._project_var, style=f'{STYLE_PREFIX}.TEntry'))
+        self._project_combo = ttk.Combobox(
+            form,
+            textvariable=self._project_var,
+            values=list(self._project_names),
+            style=f'{STYLE_PREFIX}.TCombobox',
+        )
+        add_row("專案", self._project_combo)
 
         priority_frame = ttk.Frame(form, style=f'{STYLE_PREFIX}.TFrame')
         for value, label in _PRIORITY_LABELS:

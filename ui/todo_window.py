@@ -411,14 +411,25 @@ class TodoWindow(tk.Toplevel):
         self._after_change(task.id if task else None)
 
     def _add_dialog(self) -> None:
-        TodoEditDialog(self, lambda values: self._apply_add(None, values), self.theme)
+        TodoEditDialog(
+            self,
+            lambda values: self._apply_add(None, values),
+            self.theme,
+            project_names=self.service.project_names(),
+        )
 
     def _add_subtask_dialog(self) -> None:
         ids = self._selected_ids()
         parent = self.service.find_task(ids[0]) if ids else None
         if parent is None:
             return
-        TodoEditDialog(self, lambda values: self._apply_add(parent.id, values), self.theme, parent_text=parent.text)
+        TodoEditDialog(
+            self,
+            lambda values: self._apply_add(parent.id, values),
+            self.theme,
+            parent_text=parent.text,
+            project_names=self.service.project_names(),
+        )
 
     def _apply_add(self, parent_id: str | None, values: dict[str, Any]) -> None:
         text = values.pop('text')
@@ -432,7 +443,13 @@ class TodoWindow(tk.Toplevel):
         task = self.service.find_task(ids[0]) if ids else None
         if task is None:
             return
-        TodoEditDialog(self, lambda values: self._apply_edit(task.id, values), self.theme, task=task)
+        TodoEditDialog(
+            self,
+            lambda values: self._apply_edit(task.id, values),
+            self.theme,
+            task=task,
+            project_names=self.service.project_names(),
+        )
 
     def _apply_edit(self, task_id: str, values: dict[str, Any]) -> None:
         self.service.update_task(task_id, **values)

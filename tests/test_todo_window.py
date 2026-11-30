@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 from core.todo_commands import POSITION_AFTER, POSITION_BEFORE, POSITION_INTO, POSITION_PROMOTE, POSITION_ROOT
 from services.todo_service import TodoService
 from ui.main_window import DigitalClock
+from ui.todo_edit_dialog import TodoEditDialog
 from ui.todo_window import TodoWindow, format_short_date
 
 LIGHT = {'bg': '#FDF2E9', 'fg': '#8B4513'}
@@ -144,6 +145,32 @@ class TestTodoWindow(unittest.TestCase):
         self.window._run_search()
         self.assertEqual(self.window.tree.get_children(), ())
         self.assertIn("沒有符合", self.window._empty_label.cget("text"))
+
+    def test_add_dialog_project_choices_are_unique_existing_names(self) -> None:
+        self.service.add_task("一", project="Alpha")
+        self.service.add_task("二", project="Beta")
+        self.service.add_task("三", project="Alpha")
+        dialog = TodoEditDialog(
+            self.window,
+            MagicMock(),
+            LIGHT,
+            project_names=self.service.project_names(),
+        )
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        self.root.update()
+        self.assertEqual(tuple(dialog._project_combo.cget("values")), ("Alpha", "Beta"))
+
+    def test_add_dialog_has_no_project_choices_when_tasks_have_none(self) -> None:
+        self.service.add_task("沒有專案")
+        dialog = TodoEditDialog(
+            self.window,
+            MagicMock(),
+            LIGHT,
+            project_names=self.service.project_names(),
+        )
+        self.addCleanup(lambda: dialog.winfo_exists() and dialog.destroy())
+        self.root.update()
+        self.assertEqual(tuple(dialog._project_combo.cget("values")), ())
 
     def test_toggle_selected_and_undo_buttons(self) -> None:
         task = self.service.add_task("a")

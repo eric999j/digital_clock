@@ -71,6 +71,18 @@ class TestCrudAndPersistence(TodoServiceTestBase):
         self.assertEqual(inherited.project, "Alpha")
         self.assertEqual(explicit.project, "Beta")
 
+    def test_project_names_are_unique_nonempty_and_in_document_order(self) -> None:
+        parent = self.service.add_task("父", project="  Alpha  ")
+        self.service.add_task("子", parent_id=parent.id, project="Beta")
+        self.service.add_task("其他")
+        self.service.add_task("重複", project="Alpha")
+        self.assertEqual(self.service.project_names(), ["Alpha", "Beta"])
+
+    def test_project_names_are_empty_without_project_values(self) -> None:
+        self.service.add_task("一")
+        self.service.add_task("二", project="   ")
+        self.assertEqual(self.service.project_names(), [])
+
     def test_update_text_link_and_blank_normalization(self) -> None:
         task = self.service.add_task("a", link="https://example.com", project="P")
         self.assertTrue(self.service.update_task(task.id, text=" b ", link="", project=""))

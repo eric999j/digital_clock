@@ -127,6 +127,17 @@ class TodoService:
         for task in self.tasks:
             yield from iter_subtree(task)
 
+    def project_names(self) -> list[str]:
+        """依任務清單順序回傳不重複的非空專案名稱。"""
+        names: list[str] = []
+        seen: set[str] = set()
+        for task in self.iter_tasks():
+            name = task.project.strip() if task.project else ""
+            if name and name not in seen:
+                seen.add(name)
+                names.append(name)
+        return names
+
     def detach(self, task_id: str) -> tuple[TodoTask, str | None, int] | None:
         """從樹中移除任務，回傳 (任務, 原父項 id, 原索引)；不存在回傳 None。"""
         entry = self._scan().get(task_id)
