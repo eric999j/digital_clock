@@ -9,7 +9,6 @@ from services.config_service import ConfigManager
 from services.config_store import persist_config
 
 logger = logging.getLogger(__name__)
-from core.events import Events
 from core.launch_rules import (
     RULE_PROGRAM,
     RULE_URL,
@@ -21,6 +20,7 @@ from core.launch_rules import (
 )
 from core.program_launcher import LaunchError, launch_program
 from core.program_safety import check_program_rule
+from core.typed_events import HourlyWebDue, HourlyWebUpdated, TypedEvent
 from core.url_validator import is_safe_url
 from strategies.hourly_web_strategy import HourlyWebReminderStrategy
 
@@ -28,13 +28,13 @@ from strategies.hourly_web_strategy import HourlyWebReminderStrategy
 class HourlyWebService:
     """處理整點啟動（網頁與程式）的邏輯。"""
 
-    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[str, Any], None]):
+    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[TypedEvent], None]):
         """
         初始化整點啟動服務。
 
         Args:
             config_manager: 設定管理器
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
         """
         self.config_manager = config_manager
         self.notify = notify_callback
@@ -69,7 +69,7 @@ class HourlyWebService:
             # 清空舊欄位，避免規則刪光後策略退回舊版單一 URL 而復活
             hw['url'] = ''
         persist_config(self.config_manager, config)
-        self.notify(Events.HOURLY_WEB_UPDATED, None)
+        self.notify(HourlyWebUpdated())
 
     def run_startup_rules(self, config: dict[str, Any] | None = None) -> None:
         """主程式啟動時執行所有啟用的「程式啟動時」規則（不受時段與星期限制）。"""
@@ -127,7 +127,7 @@ class HourlyWebService:
             return False
         try:
             webbrowser.open(url, new=2)
-            self.notify(Events.HOURLY_WEB_DUE, url)
+            self.notify(HourlyWebDue(url))
             return True
         except Exception as e:
             logger.error("Error opening URL: %s", e)
@@ -141,7 +141,7 @@ class HourlyWebService:
             return
         try:
             launch_program(command, rule.get('arguments', ''), rule.get('working_dir', ''))
-            self.notify(Events.HOURLY_WEB_DUE, command)
+            self.notify(HourlyWebDue(command))
         except LaunchError as e:
             logger.error("Hourly launch failed: %s", e)
 

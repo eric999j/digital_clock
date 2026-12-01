@@ -3,7 +3,11 @@ import unittest
 from datetime import datetime
 from unittest.mock import MagicMock
 
-from core.events import Events
+from core.typed_events import (
+    VacationScheduleAdded,
+    VacationScheduleDeleted,
+    VacationScheduleUpdated,
+)
 from services.vacation_schedule_service import VacationScheduleService
 
 
@@ -34,7 +38,7 @@ class TestVacationScheduleService(unittest.TestCase):
         self.assertEqual(stored['end'], '2026-07-15')
         self.assertEqual(stored['note'], '暑假')
         self.assertFalse(stored['auto_started'])
-        self.mock_notify.assert_called_once_with(Events.VACATION_SCHEDULE_ADDED, result)
+        self.mock_notify.assert_called_once_with(VacationScheduleAdded(result))
 
     def test_add_schedule_rejects_end_before_start(self) -> None:
         with self.assertRaises(ValueError):
@@ -68,7 +72,7 @@ class TestVacationScheduleService(unittest.TestCase):
         self.service.delete_schedule(schedule)
 
         self.assertEqual(config['vacation_schedules'], [])
-        self.mock_notify.assert_called_once_with(Events.VACATION_SCHEDULE_DELETED, schedule)
+        self.mock_notify.assert_called_once_with(VacationScheduleDeleted(schedule))
 
     def test_delete_schedule_no_op_when_missing(self) -> None:
         self.mock_config_mgr.load_config.return_value = {'vacation_schedules': []}
@@ -98,7 +102,7 @@ class TestVacationScheduleService(unittest.TestCase):
         self.assertTrue(result['auto_started'])
         self.mock_config_mgr.save_config.assert_called_once_with(config)
         self.mock_notify.assert_called_once_with(
-            Events.VACATION_SCHEDULE_UPDATED, result
+            VacationScheduleUpdated(result)
         )
 
     def test_update_schedule_rejects_missing_schedule(self) -> None:

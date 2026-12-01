@@ -8,7 +8,7 @@ EventHandler = Callable[..., None]
 
 
 def build_event_handlers(ui: Any) -> dict[str, EventHandler]:
-    """建立既有事件名稱與 UI handler 的相容路由表。"""
+    """建立型別化事件名稱與 UI handler 的路由表。"""
     return {
         Events.POMODORO_PHASE_CHANGE: ui._on_pomodoro_phase_change,
         Events.POMODORO_TICK: ui._on_pomodoro_tick,

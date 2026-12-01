@@ -1,111 +1,346 @@
-"""型別化 Observer 事件：保留既有字串事件相容介面。"""
-from collections.abc import Mapping
-from dataclasses import dataclass
-from types import MappingProxyType
+"""型別化 Observer 事件契約。"""
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
 from typing import Any, ClassVar
 
 from core.events import Events
 
 
-@dataclass(frozen=True)
 class TypedEvent:
-    """Observer 可解碼的事件封包。"""
+    """所有 Observer 事件的基底；子類別以欄位定義強型別 payload。"""
 
-    name: str
-    args: tuple[Any, ...] = ()
-    kwargs: Mapping[str, Any] = MappingProxyType({})
+    name: ClassVar[str]
 
-    def legacy(self) -> tuple[str, tuple[Any, ...], dict[str, Any]]:
-        """轉成既有 Observer 與 handler 的呼叫形式。"""
-        return self.name, self.args, dict(self.kwargs)
+    @property
+    def args(self) -> tuple[Any, ...]:
+        """依宣告順序回傳 payload，供單一 UI handler 路由。"""
+        return tuple(getattr(self, field.name) for field in fields(self))
 
 
 @dataclass(frozen=True)
-class PhaseChanged(TypedEvent):
+class PomodoroPhaseChanged(TypedEvent):
     """番茄鐘階段改變。"""
 
-    name: str = Events.POMODORO_PHASE_CHANGE
+    phase: str
+    name: ClassVar[str] = Events.POMODORO_PHASE_CHANGE
 
 
 @dataclass(frozen=True)
-class PhaseTick(TypedEvent):
+class PomodoroTick(TypedEvent):
     """番茄鐘每秒更新。"""
 
-    name: str = Events.POMODORO_TICK
+    phase: str
+    remaining_seconds: int
+    name: ClassVar[str] = Events.POMODORO_TICK
 
 
 @dataclass(frozen=True)
-class CountdownUpdated(TypedEvent):
-    """倒數狀態或剩餘時間更新。"""
+class PomodoroPhaseCompleted(TypedEvent):
+    """番茄鐘階段完成。"""
 
-    name: str = Events.COUNTDOWN_TICK
-
-
-EVENT_ARGUMENT_COUNTS: Mapping[str, tuple[int, int]] = MappingProxyType({
-    Events.POMODORO_PHASE_CHANGE: (1, 1),
-    Events.POMODORO_TICK: (2, 2),
-    Events.POMODORO_PHASE_COMPLETE: (1, 1),
-    Events.POMODORO_PAUSE_TOGGLED: (1, 1),
-    Events.REMINDER_DUE: (1, 1),
-    Events.REMINDER_SNOOZED: (2, 2),
-    Events.COUNTDOWN_STARTED: (2, 2),
-    Events.COUNTDOWN_TICK: (2, 2),
-    Events.COUNTDOWN_PAUSE_TOGGLED: (3, 3),
-    Events.COUNTDOWN_FINISHED: (2, 2),
-    Events.COUNTDOWN_CANCELLED: (1, 1),
-    Events.TODO_UPDATED: (1, 1),
-    Events.TODO_DUE: (1, 1),
-    Events.TODO_REMIND_TOGGLED: (1, 1),
-    Events.VACATION_TOGGLED: (1, 1),
-    Events.CALENDAR_EVENT_UPCOMING: (2, 2),
-    Events.CALENDAR_EVENT_STARTED: (1, 1),
-    Events.NOTIFICATIONS_RELEASED: (1, 1),
-    Events.SCREENSHOT_TRIGGERED: (0, 0),
-})
+    new_phase: str
+    name: ClassVar[str] = Events.POMODORO_PHASE_COMPLETE
 
 
-def as_typed_event(
-    event: str | TypedEvent,
-    *args: Any,
-    **kwargs: Any,
-) -> TypedEvent:
-    """
-    將既有事件呼叫包裝為型別封包並檢查已知 payload 長度。
+@dataclass(frozen=True)
+class PomodoroPauseToggled(TypedEvent):
+    """番茄鐘暫停狀態改變。"""
 
-    Args:
-        event: 事件名稱或既有封包
-        *args: 既有位置參數
-        **kwargs: 既有關鍵字參數
-
-    Returns:
-        不可變事件封包
-
-    Raises:
-        ValueError: 已註冊事件的 payload 長度不符
-    """
-    if isinstance(event, TypedEvent):
-        if args or kwargs:
-            raise ValueError("TypedEvent 不可再附加額外 payload")
-        wrapped = event
-    else:
-        wrapped = TypedEvent(event, tuple(args), MappingProxyType(dict(kwargs)))
-
-    expected = EVENT_ARGUMENT_COUNTS.get(wrapped.name)
-    payload_count = len(wrapped.args) + len(wrapped.kwargs)
-    if expected is not None and not expected[0] <= payload_count <= expected[1]:
-        raise ValueError(
-            f"事件 {wrapped.name!r} 預期 {expected[0]}..{expected[1]} "
-            f"個 payload 欄位，實際為 {payload_count}"
-        )
-    return wrapped
+    is_paused: bool
+    name: ClassVar[str] = Events.POMODORO_PAUSE_TOGGLED
 
 
-class EventPublisher:
-    """建立型別封包的集中入口，供新服務逐步採用。"""
+@dataclass(frozen=True)
+class ReminderDue(TypedEvent):
+    """提醒到期。"""
 
-    EVENT_TYPE: ClassVar[type[TypedEvent]] = TypedEvent
+    reminder: dict[str, Any]
+    name: ClassVar[str] = Events.REMINDER_DUE
 
-    @classmethod
-    def publish(cls, name: str, *args: Any, **kwargs: Any) -> TypedEvent:
-        """建立已驗證事件封包。"""
-        return as_typed_event(name, *args, **kwargs)
+
+@dataclass(frozen=True)
+class ReminderAdded(TypedEvent):
+    """新增提醒。"""
+
+    reminder: dict[str, Any]
+    name: ClassVar[str] = Events.REMINDER_ADDED
+
+
+@dataclass(frozen=True)
+class ReminderDeleted(TypedEvent):
+    """刪除提醒。"""
+
+    reminder: dict[str, Any]
+    name: ClassVar[str] = Events.REMINDER_DELETED
+
+
+@dataclass(frozen=True)
+class ReminderUpdated(TypedEvent):
+    """更新提醒。"""
+
+    reminder: dict[str, Any]
+    name: ClassVar[str] = Events.REMINDER_UPDATED
+
+
+@dataclass(frozen=True)
+class ReminderPauseToggled(TypedEvent):
+    """一般提醒暫停狀態改變。"""
+
+    is_paused: bool
+    name: ClassVar[str] = Events.REMINDER_PAUSE_TOGGLED
+
+
+@dataclass(frozen=True)
+class ReminderSnoozed(TypedEvent):
+    """提醒延後。"""
+
+    reminder: dict[str, Any]
+    minutes: int
+    name: ClassVar[str] = Events.REMINDER_SNOOZED
+
+
+@dataclass(frozen=True)
+class CountdownStarted(TypedEvent):
+    """倒數開始。"""
+
+    seconds: int
+    label: str
+    name: ClassVar[str] = Events.COUNTDOWN_STARTED
+
+
+@dataclass(frozen=True)
+class CountdownTick(TypedEvent):
+    """倒數每秒更新。"""
+
+    remaining_seconds: int
+    label: str
+    name: ClassVar[str] = Events.COUNTDOWN_TICK
+
+
+@dataclass(frozen=True)
+class CountdownPauseToggled(TypedEvent):
+    """倒數暫停狀態改變。"""
+
+    is_paused: bool
+    remaining_seconds: int
+    label: str
+    name: ClassVar[str] = Events.COUNTDOWN_PAUSE_TOGGLED
+
+
+@dataclass(frozen=True)
+class CountdownFinished(TypedEvent):
+    """倒數完成。"""
+
+    label: str
+    total_seconds: int
+    name: ClassVar[str] = Events.COUNTDOWN_FINISHED
+
+
+@dataclass(frozen=True)
+class CountdownCancelled(TypedEvent):
+    """倒數取消。"""
+
+    label: str
+    name: ClassVar[str] = Events.COUNTDOWN_CANCELLED
+
+
+@dataclass(frozen=True)
+class TimezonesUpdated(TypedEvent):
+    """已選時區更新。"""
+
+    selected: list[str]
+    name: ClassVar[str] = Events.TIMEZONES_UPDATED
+
+
+@dataclass(frozen=True)
+class HourlyWebDue(TypedEvent):
+    """整點啟動目標已執行。"""
+
+    target: str
+    name: ClassVar[str] = Events.HOURLY_WEB_DUE
+
+
+@dataclass(frozen=True)
+class HourlyWebUpdated(TypedEvent):
+    """整點啟動設定更新。"""
+
+    name: ClassVar[str] = Events.HOURLY_WEB_UPDATED
+
+
+@dataclass(frozen=True)
+class HourlyWebPauseToggled(TypedEvent):
+    """整點啟動暫停狀態改變。"""
+
+    is_paused: bool
+    name: ClassVar[str] = Events.HOURLY_WEB_PAUSE_TOGGLED
+
+
+@dataclass(frozen=True)
+class TodoUpdated(TypedEvent):
+    """待辦數量更新。"""
+
+    pending_count: int
+    name: ClassVar[str] = Events.TODO_UPDATED
+
+
+@dataclass(frozen=True)
+class TodoDue(TypedEvent):
+    """待辦到期提醒。"""
+
+    items: list[dict[str, Any]]
+    name: ClassVar[str] = Events.TODO_DUE
+
+
+@dataclass(frozen=True)
+class TodoRemindToggled(TypedEvent):
+    """整點待辦提醒開關改變。"""
+
+    enabled: bool
+    name: ClassVar[str] = Events.TODO_REMIND_TOGGLED
+
+
+@dataclass(frozen=True)
+class VacationToggled(TypedEvent):
+    """勿擾休假狀態改變。"""
+
+    active: bool
+    name: ClassVar[str] = Events.VACATION_TOGGLED
+
+
+@dataclass(frozen=True)
+class VacationScheduleAdded(TypedEvent):
+    """新增勿擾排程。"""
+
+    schedule: dict[str, Any]
+    name: ClassVar[str] = Events.VACATION_SCHEDULE_ADDED
+
+
+@dataclass(frozen=True)
+class VacationScheduleDeleted(TypedEvent):
+    """刪除勿擾排程。"""
+
+    schedule: dict[str, Any]
+    name: ClassVar[str] = Events.VACATION_SCHEDULE_DELETED
+
+
+@dataclass(frozen=True)
+class VacationScheduleUpdated(TypedEvent):
+    """更新勿擾排程。"""
+
+    schedule: dict[str, Any] | list[dict[str, Any]]
+    name: ClassVar[str] = Events.VACATION_SCHEDULE_UPDATED
+
+
+@dataclass(frozen=True)
+class CalendarEventUpcoming(TypedEvent):
+    """行事曆事件即將開始。"""
+
+    summary: str
+    minutes: int
+    name: ClassVar[str] = Events.CALENDAR_EVENT_UPCOMING
+
+
+@dataclass(frozen=True)
+class CalendarEventStarted(TypedEvent):
+    """行事曆事件已開始。"""
+
+    summary: str
+    name: ClassVar[str] = Events.CALENDAR_EVENT_STARTED
+
+
+@dataclass(frozen=True)
+class CalendarEventEnded(TypedEvent):
+    """行事曆事件已結束。"""
+
+    name: ClassVar[str] = Events.CALENDAR_EVENT_ENDED
+
+
+@dataclass(frozen=True)
+class OpenReminderWindow(TypedEvent):
+    """要求 UI 開啟提醒設定視窗。"""
+
+    reminder: dict[str, Any] | None = None
+    name: ClassVar[str] = Events.OPEN_REMINDER_WINDOW
+
+
+@dataclass(frozen=True)
+class OpenHourlyWebWindow(TypedEvent):
+    """要求 UI 開啟整點啟動設定視窗。"""
+
+    name: ClassVar[str] = Events.OPEN_HOURLY_WEB_WINDOW
+
+
+@dataclass(frozen=True)
+class OpenVacationScheduleWindow(TypedEvent):
+    """要求 UI 開啟勿擾排程視窗。"""
+
+    schedule: dict[str, Any] | None = None
+    name: ClassVar[str] = Events.OPEN_VACATION_SCHEDULE_WINDOW
+
+
+@dataclass(frozen=True)
+class OpenCountdownWindow(TypedEvent):
+    """要求 UI 開啟倒數視窗。"""
+
+    name: ClassVar[str] = Events.OPEN_COUNTDOWN_WINDOW
+
+
+@dataclass(frozen=True)
+class OpenCalendarSyncWindow(TypedEvent):
+    """要求 UI 開啟行事曆同步設定視窗。"""
+
+    name: ClassVar[str] = Events.OPEN_CALENDAR_SYNC_WINDOW
+
+
+@dataclass(frozen=True)
+class OpenTodoWindow(TypedEvent):
+    """要求 UI 開啟待辦視窗。"""
+
+    name: ClassVar[str] = Events.OPEN_TODO_WINDOW
+
+
+@dataclass(frozen=True)
+class ScreenshotTriggered(TypedEvent):
+    """使用者觸發截圖快捷鍵。"""
+
+    name: ClassVar[str] = Events.SCREENSHOT_TRIGGERED
+
+
+@dataclass(frozen=True)
+class AppStateChanged(TypedEvent):
+    """跨模組應用狀態更新。"""
+
+    snapshot: Any
+    name: ClassVar[str] = Events.APP_STATE_CHANGED
+
+
+@dataclass(frozen=True)
+class NotificationAdded(TypedEvent):
+    """通知中心新增一則通知。"""
+
+    item: Any
+    name: ClassVar[str] = Events.NOTIFICATION_ADDED
+
+
+@dataclass(frozen=True)
+class NotificationsChanged(TypedEvent):
+    """通知未讀數更新。"""
+
+    unread_count: int
+    name: ClassVar[str] = Events.NOTIFICATIONS_CHANGED
+
+
+@dataclass(frozen=True)
+class NotificationsReleased(TypedEvent):
+    """安靜狀態結束後釋出通知摘要。"""
+
+    summaries: list[dict[str, Any]]
+    name: ClassVar[str] = Events.NOTIFICATIONS_RELEASED
+
+
+@dataclass(frozen=True)
+class OpenNotificationCenter(TypedEvent):
+    """要求 UI 開啟通知中心。"""
+
+    name: ClassVar[str] = Events.OPEN_NOTIFICATION_CENTER

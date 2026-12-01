@@ -7,7 +7,7 @@
 
 - 環境：Python 3.13+（tkinter）
 - 依賴（皆列於 `requirements.txt`）：`pynput`（全域鍵盤監聽）；`tkinterdnd2`（選用，整點啟動視窗拖入 XML 匯入，未安裝時改用按鈕匯入）；`icalendar` + `recurring-ical-events`（Outlook 行事曆 ICS 同步，缺少時停用該功能）；Windows 另需 `tzdata`（多時區）
-- 架構：Tkinter UI、Observer/Mediator、Service、Strategy、Command；設定透過 `ConfigStore` 提供型別化快照，磁碟寫入由單一背景 writer 排程。
+- 架構：Tkinter UI、Observer/Mediator、Service、Strategy、Command；Observer 全面使用型別化事件，設定磁碟寫入透過 `persist_config()` 與單一背景 writer 排程。
 
 ## 架構重點
 

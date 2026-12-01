@@ -3,7 +3,15 @@ import logging
 import tkinter as tk
 from typing import Any
 
-from core.events import Events
+from core.typed_events import (
+    CalendarEventStarted,
+    CalendarEventUpcoming,
+    CountdownFinished,
+    PomodoroPhaseCompleted,
+    ReminderDue,
+    TodoDue,
+    TypedEvent,
+)
 from core.url_validator import is_safe_url
 from services.countdown_service import CountdownService
 from ui.window_controller import WindowController
@@ -26,7 +34,7 @@ class FeatureEventController:
     def _on_pomodoro_phase_complete(self, new_phase: str, *args) -> None:
         from ui.popup_utils import show_reminder_popup_window
 
-        if self._notification_should_defer(Events.POMODORO_PHASE_COMPLETE, new_phase):
+        if self._notification_should_defer(PomodoroPhaseCompleted(new_phase)):
             return
         phase_map = {
             "FOCUS": "專注",
@@ -50,7 +58,7 @@ class FeatureEventController:
         from ui.popup_utils import show_reminder_popup_window
 
         self.config["reminders"] = self.logic.get_config().get("reminders", [])
-        if self._notification_should_defer(Events.REMINDER_DUE, reminder):
+        if self._notification_should_defer(ReminderDue(reminder)):
             return
         display_text = (
             reminder.get("message")
@@ -105,11 +113,7 @@ class FeatureEventController:
         from ui.popup_utils import show_reminder_popup_window
 
         self._refresh_info_lines()
-        if self._notification_should_defer(
-            Events.COUNTDOWN_FINISHED,
-            label,
-            total_seconds,
-        ):
+        if self._notification_should_defer(CountdownFinished(label, total_seconds)):
             return
         try:
             self.root.bell()
@@ -372,12 +376,12 @@ class FeatureEventController:
             )
         )
 
-    def _notification_should_defer(self, event: str, *args: Any) -> bool:
+    def _notification_should_defer(self, event: TypedEvent) -> bool:
         """查詢通知中心是否已把此事件列入安靜狀態佇列。"""
         center = getattr(self.logic, 'notification_center', None)
         should_defer = getattr(center, 'should_defer', None)
         return (
-            should_defer(event, *args) is True
+            should_defer(event) is True
             if callable(should_defer)
             else False
         )
@@ -416,7 +420,7 @@ class FeatureEventController:
         """顯示今日到期與逾期待辦提醒。"""
         from ui.popup_utils import show_reminder_popup_window
 
-        if self._notification_should_defer(Events.TODO_DUE, items):
+        if self._notification_should_defer(TodoDue(items)):
             return
         show_reminder_popup_window(
             self.root,
@@ -527,11 +531,7 @@ class FeatureEventController:
         minutes: int = 0,
         *args,
     ) -> None:
-        if self._notification_should_defer(
-            Events.CALENDAR_EVENT_UPCOMING,
-            summary,
-            minutes,
-        ):
+        if self._notification_should_defer(CalendarEventUpcoming(summary, minutes)):
             return
         name = f"「{summary}」" if summary else "行事曆事件"
         self._show_calendar_popup(
@@ -549,10 +549,7 @@ class FeatureEventController:
             "show_in_meeting", True
         ):
             return
-        if self._notification_should_defer(
-            Events.CALENDAR_EVENT_STARTED,
-            summary,
-        ):
+        if self._notification_should_defer(CalendarEventStarted(summary)):
             return
         self._show_calendar_popup("會議中...", "行事曆")
 

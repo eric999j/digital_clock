@@ -26,8 +26,8 @@ python -m ruff check .
 ### Core 與 Service 層
 
 - `ClockLogic` 為 Composition Root / Mediator，建立 Service 並統一關閉生命週期。
-- `typed_events.py` 提供型別化事件封包；既有 Observer 呼叫仍相容。
-- `ConfigStore` 提供 `ConfigSnapshot`、`WindowConfig`、`AppearanceConfig`。
+- `typed_events.py` 提供全部 Observer 事件的型別化契約；Observer 只接收 `TypedEvent` 子類別。
+- `config_store.py` 僅保留共用 `persist_config()`，統一 Service 與 ClockLogic 的設定寫入入口。
 - `ConfigManager` 保存記憶體快取與檔案版本；所有設定儲存進入 `ConfigWriter` 的單一背景佇列。
 - `pomodoro_service.py` 使用 `PomodoroStrategy` 決定下一階段，避免測試與執行規則分離。
 
@@ -35,7 +35,8 @@ python -m ruff check .
 
 - UI 繪圖邏輯優先放在 Presenter/Renderer，不再持續增加 `DigitalClock` 的畫布細節。
 - 新 Service 以 callback 發事件，不直接操作 Tk。
-- 事件名稱仍集中於 `Events`；新 payload 可使用 `TypedEvent`。
+- 事件名稱集中於 `Events`，新事件需在 `typed_events.py` 建立對應的 `TypedEvent` 子類別。
+- Observer callback 的介面固定為 `update(event: TypedEvent)`，不要加入字串事件相容參數。
 - 設定寫入使用 `persist_config()` 或 `ClockLogic.schedule_save()`，不要建立另一條直接背景寫入路徑。
 - Thread 產生的結果必須透過 `root.after()` 回到 Tk 主執行緒。
 

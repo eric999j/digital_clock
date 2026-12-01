@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
-from core.events import Events
+from core.typed_events import ReminderDue, ReminderSnoozed
 from services.reminder_service import ReminderService
 from strategies.reminder_strategy import ReminderStrategy
 
@@ -29,7 +29,7 @@ class TestSnoozeReminder(unittest.TestCase):
         })
         self.assertEqual(self.config['reminders'], [snoozed])
         self.config_mgr.save_config.assert_called_once_with(self.config)
-        self.notify.assert_called_once_with(Events.REMINDER_SNOOZED, snoozed, 10)
+        self.notify.assert_called_once_with(ReminderSnoozed(snoozed, 10))
 
     def test_snoozing_a_weekly_reminder_does_not_touch_the_original_schedule(self):
         weekly = {"time": "09:30", "message": "m", "weekdays": ["週五"], "title": "t"}
@@ -79,7 +79,7 @@ class TestSnoozeReminder(unittest.TestCase):
 
         # 到期後觸發並移除
         service.check_reminders(False, now=datetime.now() + timedelta(minutes=6), config=self.config)
-        self.notify.assert_called_once_with(Events.REMINDER_DUE, snoozed)
+        self.notify.assert_called_once_with(ReminderDue(snoozed))
         self.assertNotIn(snoozed, self.config['reminders'])
 
     def test_snooze_options_are_valid(self):

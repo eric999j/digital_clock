@@ -7,7 +7,7 @@ from unittest.mock import patch
 from services.config_service import ConfigManager
 
 
-class TestConfigSnapshot(unittest.TestCase):
+class TestConfigCache(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp()
         self.home_patch = patch('services.config_service.Path.home', return_value=Path(self.tmpdir))

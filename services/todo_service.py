@@ -5,7 +5,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from core.events import Events
 from core.todo_commands import (
     AddTaskCommand,
     CommandHistory,
@@ -19,6 +18,7 @@ from core.todo_commands import (
 )
 from core.todo_filter import TodoFilter
 from core.todo_task import PRIORITIES, PRIORITY_NORMAL, TodoTask
+from core.typed_events import TodoDue, TodoRemindToggled, TodoUpdated, TypedEvent
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 from services.todo_store import TodoStore
@@ -36,13 +36,13 @@ class TodoService:
     def __init__(
         self,
         config_manager: ConfigManager,
-        notify_callback: Callable[..., None],
+        notify_callback: Callable[[TypedEvent], None],
         store: TodoStore | None = None,
     ) -> None:
         """
         Args:
             config_manager: 設定管理器（提供資料目錄與 ``todo`` 設定）
-            notify_callback: 通知回調 (event, *args)
+            notify_callback: 型別化事件通知回調
             store: 檔案存取物件；缺省使用設定目錄下的 todos.json
         """
         self.config_manager = config_manager
@@ -190,7 +190,7 @@ class TodoService:
 
     def _changed(self) -> None:
         self._persist()
-        self.notify(Events.TODO_UPDATED, self.pending_count())
+        self.notify(TodoUpdated(self.pending_count()))
 
     @staticmethod
     def _clean(fields: dict[str, Any]) -> dict[str, Any]:
@@ -303,7 +303,7 @@ class TodoService:
         config = self.config_manager.load_config()
         config.setdefault('todo', {})['remind_enabled'] = bool(enabled)
         persist_config(self.config_manager, config)
-        self.notify(Events.TODO_REMIND_TOGGLED, bool(enabled))
+        self.notify(TodoRemindToggled(bool(enabled)))
 
     def check(
         self,
@@ -325,4 +325,4 @@ class TodoService:
         config_data = config if config is not None else self.config_manager.load_config(read_only=True)
         due = self.strategy.check(config_data.get('todo', {}), self.tasks, current)
         if due:
-            self.notify(Events.TODO_DUE, due)
+            self.notify(TodoDue(due))

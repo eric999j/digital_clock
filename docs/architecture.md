@@ -44,7 +44,7 @@ flowchart TB
         LOGIC["ClockLogic<br/>Composition Root 與 Mediator"]
         FACADE["ClockLogicFacade<br/>保留 UI 相容呼叫介面"]
         CHECK["CheckCoordinator<br/>協調每秒功能檢查"]
-        EVENTS["Events / TypedEvent / Observer<br/>事件契約與派發"]
+        EVENTS["Events / TypedEvent / Observer<br/>事件名稱與型別契約"]
     end
 
     subgraph SERVICES["Service 層"]
@@ -336,10 +336,10 @@ digital_clock.show_reminder(reminder)
 目前做法是：
 
 ```python
-self.notify(Events.REMINDER_DUE, reminder)
+self.notify(ReminderDue(reminder))
 ```
 
-Service 只表示「提醒到期了」，不決定誰負責顯示。
+Service 只表示「提醒到期了」，事件類別也明確定義 payload，且不決定誰負責顯示。
 
 ### 6.2 事件名稱集中管理
 
@@ -352,10 +352,10 @@ Events.COUNTDOWN_FINISHED
 Events.CALENDAR_EVENT_STARTED
 ```
 
-不要直接寫 magic string：
+事件物件的名稱由型別契約固定，不要直接寫 magic string 或自行傳遞字串 payload：
 
 ```python
-notify("reminder_due", reminder)
+notify("reminder_due", reminder)  # 不使用
 ```
 
 使用常數的好處：
@@ -369,8 +369,8 @@ notify("reminder_due", reminder)
 
 [`ClockLogic.notify_observers()`](../core/clock_logic.py) 會：
 
-1. 驗證已知事件的 payload
-2. 依序呼叫每個 Observer
+1. 接受 `TypedEvent` 子類別；payload 已由事件類別定義
+2. 依序呼叫每個 Observer 的 `update(event)`
 3. 某個 Observer 失敗時記錄錯誤
 4. 繼續通知其他 Observer
 
@@ -388,7 +388,7 @@ notify("reminder_due", reminder)
 }
 ```
 
-`DigitalClock.update()` 只需依事件名稱找出 handler，不需要大量 `if/elif`。
+`DigitalClock.update()` 依 `event.name` 找出 handler，再以事件欄位呼叫既有 UI handler；Observer 之間則始終傳遞型別化事件物件。
 
 ---
 

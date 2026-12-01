@@ -1,7 +1,11 @@
 import unittest
 from unittest.mock import MagicMock, call
 
-from core.events import Events
+from core.typed_events import (
+    HourlyWebPauseToggled,
+    ReminderPauseToggled,
+    VacationToggled,
+)
 from services.pause_manager import PauseManager
 
 
@@ -52,9 +56,9 @@ class TestPauseManager(unittest.TestCase):
         self.assertEqual(config['pause_sources']['reminder'], ['vacation'])
         self.assertEqual(config['pause_sources']['hourly_web'], ['vacation'])
         self.mock_notify.assert_has_calls([
-            call(Events.REMINDER_PAUSE_TOGGLED, True),
-            call(Events.HOURLY_WEB_PAUSE_TOGGLED, True),
-            call(Events.VACATION_TOGGLED, True),
+            call(ReminderPauseToggled(True)),
+            call(HourlyWebPauseToggled(True)),
+            call(VacationToggled(True)),
         ])
 
     def test_manual_pause_survives_vacation_end(self) -> None:

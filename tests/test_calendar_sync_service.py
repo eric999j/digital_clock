@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import MagicMock
 
-from core.events import Events
+from core.typed_events import CalendarEventEnded, CalendarEventStarted, CalendarEventUpcoming
 from services.calendar_sync_service import CalendarSyncService, is_valid_ics_url
 
 NOW = datetime(2026, 5, 1, 10, 30)
@@ -89,11 +89,11 @@ class CalendarSyncServiceTests(unittest.TestCase):
         service.check(now=NOW)
         self.assertTrue(cfg.data['on_vacation'])
         self.assertEqual(cfg.data['on_vacation_source'], 'calendar')
-        notify.assert_any_call(Events.CALENDAR_EVENT_STARTED, "會議")
+        notify.assert_any_call(CalendarEventStarted("會議"))
 
         service.check(now=datetime(2026, 5, 1, 11, 0))
         self.assertFalse(cfg.data['on_vacation'])
-        notify.assert_any_call(Events.CALENDAR_EVENT_ENDED)
+        notify.assert_any_call(CalendarEventEnded())
 
     def test_manual_vacation_coexists_with_calendar_source(self) -> None:
         service, cfg, pause, notify = self._make()
@@ -136,7 +136,10 @@ class CalendarSyncServiceTests(unittest.TestCase):
         service._events = [_ev("2026-05-01T10:40", "2026-05-01T11:00")]
         service.check(now=NOW)
         service.check(now=datetime(2026, 5, 1, 10, 31))
-        upcoming = [c for c in notify.call_args_list if c.args[0] == Events.CALENDAR_EVENT_UPCOMING]
+        upcoming = [
+            call for call in notify.call_args_list
+            if isinstance(call.args[0], CalendarEventUpcoming)
+        ]
         self.assertEqual(len(upcoming), 1)
 
     def test_show_in_meeting_setting_defaults_true_and_can_be_disabled(self) -> None:

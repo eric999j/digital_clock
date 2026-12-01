@@ -4,8 +4,23 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from core.events import Events
 from core.observer import Observer
+from core.typed_events import (
+    AppStateChanged,
+    CalendarEventEnded,
+    CalendarEventStarted,
+    CountdownCancelled,
+    CountdownFinished,
+    CountdownPauseToggled,
+    CountdownStarted,
+    HourlyWebPauseToggled,
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
+    ReminderPauseToggled,
+    TodoUpdated,
+    TypedEvent,
+    VacationToggled,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +58,10 @@ class AppState(Observer):
     倒數／番茄鐘的 tick 不會改變快照，因此不會造成事件洪水。
     """
 
-    def __init__(self, notify_callback: Callable[..., None]) -> None:
+    def __init__(self, notify_callback: Callable[[TypedEvent], None]) -> None:
         """
         Args:
-            notify_callback: 通知回調 ``(event, *args)``，通常為 ``ClockLogic.notify_observers``
+            notify_callback: 型別化事件通知回調，通常為 ``ClockLogic.notify_observers``
         """
         self.notify = notify_callback
         self._snapshot = AppStateSnapshot()
@@ -59,37 +74,36 @@ class AppState(Observer):
         """以權威來源直接設定欄位（啟動時用既有設定初始化）。"""
         self._apply(**fields)
 
-    def update(self, event: str, *args: Any, **kwargs: Any) -> None:
+    def update(self, event: TypedEvent) -> None:
         """依事件更新狀態；不認得的事件（含自己發出的）一律忽略。"""
-        changes = self._changes_for(event, args)
+        changes = self._changes_for(event)
         if changes:
             self._apply(**changes)
 
     @staticmethod
-    def _changes_for(event: str, args: tuple[Any, ...]) -> dict[str, Any]:
-        first = args[0] if args else None
-        if event == Events.POMODORO_PHASE_CHANGE:
-            return {'pomodoro_phase': str(first or POMODORO_IDLE),
+    def _changes_for(event: TypedEvent) -> dict[str, Any]:
+        if isinstance(event, PomodoroPhaseChanged):
+            return {'pomodoro_phase': str(event.phase or POMODORO_IDLE),
                     'pomodoro_paused': False}
-        if event == Events.POMODORO_PAUSE_TOGGLED:
-            return {'pomodoro_paused': bool(first)}
-        if event == Events.COUNTDOWN_STARTED:
+        if isinstance(event, PomodoroPauseToggled):
+            return {'pomodoro_paused': bool(event.is_paused)}
+        if isinstance(event, CountdownStarted):
             return {'countdown_active': True, 'countdown_paused': False}
-        if event == Events.COUNTDOWN_PAUSE_TOGGLED:
-            return {'countdown_active': True, 'countdown_paused': bool(first)}
-        if event in (Events.COUNTDOWN_CANCELLED, Events.COUNTDOWN_FINISHED):
+        if isinstance(event, CountdownPauseToggled):
+            return {'countdown_active': True, 'countdown_paused': bool(event.is_paused)}
+        if isinstance(event, CountdownCancelled | CountdownFinished):
             return {'countdown_active': False, 'countdown_paused': False}
-        if event == Events.VACATION_TOGGLED:
-            return {'on_vacation': bool(first)}
-        if event == Events.REMINDER_PAUSE_TOGGLED:
-            return {'reminders_paused': bool(first)}
-        if event == Events.HOURLY_WEB_PAUSE_TOGGLED:
-            return {'hourly_web_paused': bool(first)}
-        if event == Events.TODO_UPDATED and isinstance(first, int) and not isinstance(first, bool):
-            return {'todo_pending': max(first, 0)}
-        if event == Events.CALENDAR_EVENT_STARTED:
+        if isinstance(event, VacationToggled):
+            return {'on_vacation': bool(event.active)}
+        if isinstance(event, ReminderPauseToggled):
+            return {'reminders_paused': bool(event.is_paused)}
+        if isinstance(event, HourlyWebPauseToggled):
+            return {'hourly_web_paused': bool(event.is_paused)}
+        if isinstance(event, TodoUpdated):
+            return {'todo_pending': max(event.pending_count, 0)}
+        if isinstance(event, CalendarEventStarted):
             return {'in_meeting': True}
-        if event == Events.CALENDAR_EVENT_ENDED:
+        if isinstance(event, CalendarEventEnded):
             return {'in_meeting': False}
         return {}
 
@@ -98,4 +112,4 @@ class AppState(Observer):
         if updated == self._snapshot:
             return
         self._snapshot = updated
-        self.notify(Events.APP_STATE_CHANGED, updated)
+        self.notify(AppStateChanged(updated))

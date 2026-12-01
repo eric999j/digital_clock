@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from core.observer import Observer
+from core.typed_events import ReminderDue
 
 
 class _FaultyObserver(Observer):
@@ -10,7 +11,7 @@ class _FaultyObserver(Observer):
     def __init__(self):
         self.calls = 0
 
-    def update(self, event, *args, **kwargs):
+    def update(self, event):
         self.calls += 1
         raise RuntimeError("observer boom")
 
@@ -19,8 +20,8 @@ class _GoodObserver(Observer):
     def __init__(self):
         self.events = []
 
-    def update(self, event, *args, **kwargs):
-        self.events.append((event, args, kwargs))
+    def update(self, event):
+        self.events.append(event)
 
 
 class _FakeUiScheduler:
@@ -58,17 +59,18 @@ class TestObserverIsolation(unittest.TestCase):
         logic.add_observer(good)
 
         # 即使 faulty 拋例外，good 仍應被通知
-        logic.notify_observers("test_event", "arg1", key="value")
+        event = ReminderDue({"title": "提醒"})
+        logic.notify_observers(event)
 
         self.assertEqual(faulty.calls, 1)
-        self.assertEqual(good.events, [("test_event", ("arg1",), {"key": "value"})])
+        self.assertEqual(good.events, [event])
 
     def test_observer_can_be_removed(self):
         logic = self._make_logic_stub()
         good = _GoodObserver()
         logic.add_observer(good)
         logic.remove_observer(good)
-        logic.notify_observers("test_event")
+        logic.notify_observers(ReminderDue({"title": "提醒"}))
         self.assertEqual(good.events, [])
 
     def test_observer_must_implement_update(self):
@@ -196,7 +198,7 @@ class TestClockLogicScreenshotDispatch(unittest.TestCase):
 
     def test_screenshot_event_is_dispatched_via_ui_scheduler(self):
         from core.clock_logic import ClockLogic
-        from core.events import Events
+        from core.typed_events import ScreenshotTriggered
 
         logic = ClockLogic.__new__(ClockLogic)
         logic.ui = MagicMock()
@@ -208,7 +210,8 @@ class TestClockLogicScreenshotDispatch(unittest.TestCase):
         delay, callback = logic.ui.root.after.call_args.args
         self.assertEqual(delay, 0)
         callback()
-        logic.notify_observers.assert_called_once_with(Events.SCREENSHOT_TRIGGERED)
+        event = logic.notify_observers.call_args.args[0]
+        self.assertIsInstance(event, ScreenshotTriggered)
 
 
 if __name__ == '__main__':

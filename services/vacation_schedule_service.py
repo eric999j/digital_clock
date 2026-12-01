@@ -5,7 +5,12 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
-from core.events import Events
+from core.typed_events import (
+    TypedEvent,
+    VacationScheduleAdded,
+    VacationScheduleDeleted,
+    VacationScheduleUpdated,
+)
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 from services.pause_manager import PauseManager
@@ -27,7 +32,7 @@ class VacationScheduleService:
     def __init__(
         self,
         config_manager: ConfigManager,
-        notify_callback: Callable[[str, Any], None],
+        notify_callback: Callable[[TypedEvent], None],
         pause_manager: PauseManager,
     ) -> None:
         """
@@ -35,7 +40,7 @@ class VacationScheduleService:
 
         Args:
             config_manager: 設定管理器
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
             pause_manager: 暫停管理器，用來查詢/切換休假狀態
         """
         self.config_manager = config_manager
@@ -89,7 +94,7 @@ class VacationScheduleService:
         schedules.append(schedule)
         schedules.sort(key=lambda s: (s.get('start', ''), s.get('end', '')))
         persist_config(self.config_manager, config)
-        self.notify(Events.VACATION_SCHEDULE_ADDED, schedule)
+        self.notify(VacationScheduleAdded(schedule))
         return schedule
 
     def delete_schedule(self, schedule_to_delete: dict[str, Any]) -> None:
@@ -104,7 +109,7 @@ class VacationScheduleService:
             if self._matches(existing, schedule_to_delete):
                 removed = schedules.pop(idx)
                 persist_config(self.config_manager, config)
-                self.notify(Events.VACATION_SCHEDULE_DELETED, removed)
+                self.notify(VacationScheduleDeleted(removed))
                 return
 
     def update_schedule(
@@ -135,7 +140,7 @@ class VacationScheduleService:
             })
             schedules.sort(key=lambda item: (item.get('start', ''), item.get('end', '')))
             persist_config(self.config_manager, config)
-            self.notify(Events.VACATION_SCHEDULE_UPDATED, existing)
+            self.notify(VacationScheduleUpdated(existing))
             return existing
 
         raise ValueError("找不到要更新的勿擾排程")
@@ -201,7 +206,7 @@ class VacationScheduleService:
             remaining.sort(key=lambda s: (s.get('start', ''), s.get('end', '')))
             config_data['vacation_schedules'] = remaining
             persist_config(self.config_manager, config_data)
-            self.notify(Events.VACATION_SCHEDULE_UPDATED, remaining)
+            self.notify(VacationScheduleUpdated(remaining))
 
         # 觸發狀態變更（會再次讀寫 config，故放在最後）。來源可與手動／行事曆共存。
         if should_enter:

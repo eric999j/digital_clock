@@ -3,7 +3,14 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from core.events import Events
+from core.typed_events import (
+    ReminderAdded,
+    ReminderDeleted,
+    ReminderDue,
+    ReminderSnoozed,
+    ReminderUpdated,
+    TypedEvent,
+)
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 from strategies.reminder_strategy import ReminderStrategy
@@ -16,13 +23,13 @@ class ReminderService:
     SNOOZE_OPTIONS_MINUTES: tuple[int, ...] = (5, 10, 30, 60)
     MAX_SNOOZE_MINUTES: int = 24 * 60
 
-    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[str, Any], None]):
+    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[TypedEvent], None]):
         """
         初始化提醒服務。
 
         Args:
             config_manager: 設定管理器
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
         """
         self.config_manager = config_manager
         self.notify = notify_callback
@@ -81,9 +88,9 @@ class ReminderService:
         persist_config(self.config_manager, config)
 
         if is_update:
-            self.notify(Events.REMINDER_UPDATED, reminder_data)
+            self.notify(ReminderUpdated(reminder_data))
         else:
-            self.notify(Events.REMINDER_ADDED, reminder_data)
+            self.notify(ReminderAdded(reminder_data))
 
     def delete_reminder(self, reminder_to_delete: dict[str, Any], notify: bool = True) -> None:
         """
@@ -99,7 +106,7 @@ class ReminderService:
                 del reminders[idx]
                 self._save_config(config)
                 if notify:
-                    self.notify(Events.REMINDER_DELETED, reminder_to_delete)
+                    self.notify(ReminderDeleted(reminder_to_delete))
                 return
 
     def snooze_reminder(
@@ -142,7 +149,7 @@ class ReminderService:
             key=lambda r: r.get('datetime') or r.get('time') or ''
         )
         self._save_config(config)
-        self.notify(Events.REMINDER_SNOOZED, snoozed, minutes)
+        self.notify(ReminderSnoozed(snoozed, minutes))
         return snoozed
 
     def check_reminders(
@@ -179,7 +186,7 @@ class ReminderService:
             self._save_config(config_data)
 
         for reminder in triggered_reminders:
-            self.notify(Events.REMINDER_DUE, reminder)
+            self.notify(ReminderDue(reminder))
 
     def remove_expired_reminders(self) -> None:
         """移除過期提醒。"""

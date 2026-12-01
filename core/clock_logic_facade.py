@@ -2,7 +2,15 @@
 from datetime import datetime
 from typing import Any
 
-from core.events import Events
+from core.typed_events import (
+    OpenCalendarSyncWindow,
+    OpenCountdownWindow,
+    OpenHourlyWebWindow,
+    OpenNotificationCenter,
+    OpenReminderWindow,
+    OpenTodoWindow,
+    OpenVacationScheduleWindow,
+)
 from services.timezone_service import ZoneTime
 
 
@@ -60,7 +68,7 @@ class ClockLogicFacade:
 
     def open_countdown_window(self) -> None:
         """請求 UI 開啟自訂倒數視窗（透過事件解耦）。"""
-        self.notify_observers(Events.OPEN_COUNTDOWN_WINDOW)
+        self.notify_observers(OpenCountdownWindow())
 
     def get_zone_times(self, now: datetime | None = None) -> list[ZoneTime]:
         """取得已選時區的目前時間，供 UI 顯示。"""
@@ -137,11 +145,11 @@ class ClockLogicFacade:
 
     def open_vacation_schedule_window(self) -> None:
         """請求 UI 開啟休假排程設定視窗。"""
-        self.notify_observers(Events.OPEN_VACATION_SCHEDULE_WINDOW)
+        self.notify_observers(OpenVacationScheduleWindow())
 
     def open_calendar_sync_window(self) -> None:
         """請求 UI 開啟行事曆同步設定視窗。"""
-        self.notify_observers(Events.OPEN_CALENDAR_SYNC_WINDOW)
+        self.notify_observers(OpenCalendarSyncWindow())
 
     def get_calendar_sync_settings(self) -> dict[str, Any]:
         """取得行事曆同步設定。"""
@@ -173,15 +181,15 @@ class ClockLogicFacade:
         reminder_to_edit: dict[str, Any] | None = None,
     ) -> None:
         """請求 UI 開啟設定提醒的視窗。"""
-        self.notify_observers(Events.OPEN_REMINDER_WINDOW, reminder_to_edit)
+        self.notify_observers(OpenReminderWindow(reminder_to_edit))
 
     def open_hourly_web_window(self) -> None:
         """請求 UI 開啟整點啟動設定視窗。"""
-        self.notify_observers(Events.OPEN_HOURLY_WEB_WINDOW)
+        self.notify_observers(OpenHourlyWebWindow())
 
     def open_notification_center(self) -> None:
         """請求 UI 開啟通知中心。"""
-        self.notify_observers(Events.OPEN_NOTIFICATION_CENTER)
+        self.notify_observers(OpenNotificationCenter())
 
     def get_notification_settings(self) -> dict[str, bool]:
         """取得智慧通知設定。"""
@@ -193,7 +201,7 @@ class ClockLogicFacade:
 
     def open_todo_window(self) -> None:
         """請求 UI 開啟待辦事項視窗。"""
-        self.notify_observers(Events.OPEN_TODO_WINDOW)
+        self.notify_observers(OpenTodoWindow())
 
     def toggle_todo_remind(self) -> None:
         """切換「整點提醒到期待辦」。"""

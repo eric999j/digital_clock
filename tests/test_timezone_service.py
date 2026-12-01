@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
-from core.events import Events
+from core.typed_events import TimezonesUpdated
 from services import timezone_service
 from services.timezone_service import PRESET_ZONES, TimezoneService
 
@@ -36,7 +36,7 @@ class TestTimezoneService(unittest.TestCase):
 
         self.assertEqual(self.config['timezones']['selected'], ["Asia/Tokyo"])
         self.config_mgr.save_config.assert_called_once_with(self.config)
-        self.notify.assert_called_once_with(Events.TIMEZONES_UPDATED, ["Asia/Tokyo"])
+        self.notify.assert_called_once_with(TimezonesUpdated(["Asia/Tokyo"]))
 
     def test_toggle_removes_existing_zone(self):
         self.config['timezones']['selected'] = ["Asia/Tokyo", "UTC"]

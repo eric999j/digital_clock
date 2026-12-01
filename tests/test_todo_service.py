@@ -6,7 +6,6 @@ from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from core.events import Events
 from core.todo_commands import (
     POSITION_AFTER,
     POSITION_BEFORE,
@@ -15,6 +14,7 @@ from core.todo_commands import (
     POSITION_ROOT,
     CommandHistory,
 )
+from core.typed_events import TodoDue, TodoUpdated
 from services.todo_service import TodoService
 
 
@@ -53,7 +53,7 @@ class TestCrudAndPersistence(TodoServiceTestBase):
         task = self.service.add_task("  買牛奶  ", priority="high")
         self.assertEqual(task.text, "買牛奶")
         self.assertEqual(task.priority, "high")
-        self.notify.assert_called_with(Events.TODO_UPDATED, 1)
+        self.notify.assert_called_with(TodoUpdated(1))
         self.assertEqual(self.texts(self.reload().tasks), ["買牛奶"])
 
     def test_add_blank_text_is_rejected(self) -> None:
@@ -372,7 +372,7 @@ class TestDualExport(TodoServiceTestBase):
         self.notify.reset_mock()
         self.assertEqual(self.service.restore_backup(path), 1)
         self.assertEqual(self.texts(), ["備份項"])
-        self.notify.assert_called_once_with(Events.TODO_UPDATED, 1)
+        self.notify.assert_called_once_with(TodoUpdated(1))
         self.assertEqual(self.reload().tasks[0].text, "備份項")
 
         self.assertTrue(self.service.undo())
@@ -404,9 +404,9 @@ class TestDueReminder(TodoServiceTestBase):
         config = {"todo": {"remind_enabled": True, "start_hour": 9, "end_hour": 17, "work_days_only": True}}
         self.service.check(False, self.NOW, config)
         self.assertEqual(self.notify.call_count, 1)
-        event, items = self.notify.call_args.args
-        self.assertEqual(event, Events.TODO_DUE)
-        self.assertEqual(items[0]["status"], "overdue")
+        event = self.notify.call_args.args[0]
+        self.assertIsInstance(event, TodoDue)
+        self.assertEqual(event.items[0]["status"], "overdue")
         self.service.check(False, self.NOW.replace(second=30), config)
         self.assertEqual(self.notify.call_count, 1)
 
@@ -427,7 +427,7 @@ class TestDueReminder(TodoServiceTestBase):
         }
         self.service.check(False, self.NOW, config)
         self.notify.assert_called_once()
-        self.assertEqual(self.notify.call_args.args[0], Events.TODO_DUE)
+        self.assertIsInstance(self.notify.call_args.args[0], TodoDue)
 
     def test_remind_toggle_roundtrip(self) -> None:
         self.assertTrue(self.service.is_remind_enabled())

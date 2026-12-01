@@ -5,7 +5,14 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from core.events import Events
+from core.typed_events import (
+    CountdownCancelled,
+    CountdownFinished,
+    CountdownPauseToggled,
+    CountdownStarted,
+    CountdownTick,
+    TypedEvent,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +33,14 @@ class CountdownService:
 
     def __init__(
         self,
-        notify_callback: Callable[..., None],
+        notify_callback: Callable[[TypedEvent], None],
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """
         初始化倒數計時服務。
 
         Args:
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
             clock: 單調時鐘函數，測試時可注入假時鐘
         """
         self.notify = notify_callback
@@ -82,7 +89,7 @@ class CountdownService:
         self._deadline = self._clock() + seconds
         self.state = self.RUNNING
         self._last_reported = seconds
-        self.notify(Events.COUNTDOWN_STARTED, seconds, self.label)
+        self.notify(CountdownStarted(seconds, self.label))
 
     def pause(self) -> None:
         """暫停倒數；非執行中時不做事。"""
@@ -90,7 +97,7 @@ class CountdownService:
             return
         self._paused_remaining = max(0.0, self._deadline - self._clock())
         self.state = self.PAUSED
-        self.notify(Events.COUNTDOWN_PAUSE_TOGGLED, True, self.remaining_seconds(), self.label)
+        self.notify(CountdownPauseToggled(True, self.remaining_seconds(), self.label))
 
     def resume(self) -> None:
         """繼續倒數；非暫停中時不做事。"""
@@ -98,7 +105,7 @@ class CountdownService:
             return
         self._deadline = self._clock() + self._paused_remaining
         self.state = self.RUNNING
-        self.notify(Events.COUNTDOWN_PAUSE_TOGGLED, False, self.remaining_seconds(), self.label)
+        self.notify(CountdownPauseToggled(False, self.remaining_seconds(), self.label))
 
     def toggle_pause(self) -> None:
         """在暫停與繼續之間切換。"""
@@ -113,7 +120,7 @@ class CountdownService:
             return
         label = self.label
         self._reset()
-        self.notify(Events.COUNTDOWN_CANCELLED, label)
+        self.notify(CountdownCancelled(label))
 
     def tick(self) -> None:
         """
@@ -126,12 +133,12 @@ class CountdownService:
         if remaining <= 0:
             label, total = self.label, self.total_seconds
             self._reset()
-            self.notify(Events.COUNTDOWN_FINISHED, label, total)
+            self.notify(CountdownFinished(label, total))
             return
 
         if remaining != self._last_reported:
             self._last_reported = remaining
-            self.notify(Events.COUNTDOWN_TICK, remaining, self.label)
+            self.notify(CountdownTick(remaining, self.label))
 
     def _reset(self) -> None:
         """回到閒置狀態並清除計時資料。"""

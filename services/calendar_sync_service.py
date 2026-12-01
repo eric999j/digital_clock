@@ -7,7 +7,12 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from core.events import Events
+from core.typed_events import (
+    CalendarEventEnded,
+    CalendarEventStarted,
+    CalendarEventUpcoming,
+    TypedEvent,
+)
 from core.url_validator import is_safe_url
 from services.config_service import ConfigManager
 from services.config_store import persist_config
@@ -58,7 +63,7 @@ class CalendarSyncService:
     def __init__(
         self,
         config_manager: ConfigManager,
-        notify_callback: Callable[[str, Any], None],
+        notify_callback: Callable[[TypedEvent], None],
         pause_manager: PauseManager,
     ) -> None:
         """
@@ -66,7 +71,7 @@ class CalendarSyncService:
 
         Args:
             config_manager: 設定管理器
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
             pause_manager: 暫停管理器，用來查詢/切換休假狀態
         """
         self.config_manager = config_manager
@@ -285,7 +290,7 @@ class CalendarSyncService:
             if not owns_vacation and key != self._entered_key:
                 self._entered_key = key
                 self.pause_manager.set_vacation_source(_VACATION_SOURCE, True)
-                self.notify(Events.CALENDAR_EVENT_STARTED, current['summary'])
+                self.notify(CalendarEventStarted(current['summary']))
             return
 
         self._entered_key = None
@@ -299,8 +304,8 @@ class CalendarSyncService:
             if key != self._notified_upcoming_key:
                 self._notified_upcoming_key = key
                 minutes = max(1, int((upcoming['start'] - current_time).total_seconds() // 60))
-                self.notify(Events.CALENDAR_EVENT_UPCOMING, upcoming['summary'], minutes)
+                self.notify(CalendarEventUpcoming(upcoming['summary'], minutes))
 
     def _exit_vacation(self) -> None:
         self.pause_manager.set_vacation_source(_VACATION_SOURCE, False)
-        self.notify(Events.CALENDAR_EVENT_ENDED)
+        self.notify(CalendarEventEnded())

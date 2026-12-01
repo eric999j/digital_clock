@@ -7,8 +7,20 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from core.events import Events
 from core.observer import Observer
+from core.typed_events import (
+    AppStateChanged,
+    CalendarEventStarted,
+    CalendarEventUpcoming,
+    CountdownFinished,
+    NotificationAdded,
+    NotificationsChanged,
+    NotificationsReleased,
+    PomodoroPhaseCompleted,
+    ReminderDue,
+    TodoDue,
+    TypedEvent,
+)
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 
@@ -58,7 +70,7 @@ class NotificationCenter(Observer):
 
     def __init__(
         self,
-        notify_callback: Callable[..., None],
+        notify_callback: Callable[[TypedEvent], None],
         max_items: int = DEFAULT_MAX_ITEMS,
         clock: Callable[[], datetime] = datetime.now,
         config_manager: ConfigManager | None = None,
@@ -66,7 +78,7 @@ class NotificationCenter(Observer):
     ) -> None:
         """
         Args:
-            notify_callback: 通知回調 ``(event, *args)``
+            notify_callback: 型別化事件通知回調
             max_items: 歷史上限，超過時丟棄最舊的
             clock: 取得現在時間的函數，測試時可注入
             config_manager: 智慧通知設定來源
@@ -117,7 +129,7 @@ class NotificationCenter(Observer):
         self._items.append(item)
         if deferred:
             self._deferred_ids.add(item.id)
-        self.notify(Events.NOTIFICATION_ADDED, item)
+        self.notify(NotificationAdded(item))
         self._changed()
         return item
 
@@ -135,21 +147,21 @@ class NotificationCenter(Observer):
             self._changed()
 
     def _changed(self) -> None:
-        self.notify(Events.NOTIFICATIONS_CHANGED, self.unread_count())
+        self.notify(NotificationsChanged(self.unread_count()))
 
     # ---- Observer ----
 
-    def update(self, event: str, *args: Any, **kwargs: Any) -> None:
+    def update(self, event: TypedEvent) -> None:
         """把支援的事件轉成通知；其餘事件（含自己發出的）忽略。"""
-        if event == Events.APP_STATE_CHANGED:
-            is_quiet = self._snapshot_is_quiet(args[0] if args else None)
+        if isinstance(event, AppStateChanged):
+            is_quiet = self._snapshot_is_quiet(event.snapshot)
             if self._was_quiet and not is_quiet:
                 self._release_deferred()
             self._was_quiet = is_quiet
             return
-        built = self._build(event, args)
+        built = self._build(event)
         if built is not None:
-            self.add(*built, deferred=self.should_defer(event, *args))
+            self.add(*built, deferred=self.should_defer(event))
 
     def get_settings(self) -> dict[str, bool]:
         """取得智慧通知設定，未注入設定管理器時使用安全預設。"""
@@ -186,19 +198,19 @@ class NotificationCenter(Observer):
         persist_config(self.config_manager, config)
         return current
 
-    def should_defer(self, event: str, *args: Any) -> bool:
+    def should_defer(self, event: TypedEvent) -> bool:
         """判斷事件是否應只送入通知中心，留待離開安靜狀態後提示。"""
         settings = self.get_settings()
         if not settings['queue_during_quiet'] or not self._is_quiet():
             return False
-        if event == Events.REMINDER_DUE:
-            reminder = args[0] if args and isinstance(args[0], dict) else {}
+        if isinstance(event, ReminderDue):
+            reminder = event.reminder
             return not (
                 settings['allow_reminder_override']
                 and bool(reminder.get('allow_during_quiet', False))
             )
-        if event == Events.TODO_DUE:
-            items = args[0] if args and isinstance(args[0], list) else []
+        if isinstance(event, TodoDue):
+            items = event.items
             has_high_priority = any(
                 isinstance(item, dict) and item.get('priority') == 'high'
                 for item in items
@@ -207,12 +219,13 @@ class NotificationCenter(Observer):
                 settings['allow_high_priority_todo']
                 and has_high_priority
             )
-        return event in {
-            Events.POMODORO_PHASE_COMPLETE,
-            Events.COUNTDOWN_FINISHED,
-            Events.CALENDAR_EVENT_UPCOMING,
-            Events.CALENDAR_EVENT_STARTED,
-        }
+        return isinstance(
+            event,
+            PomodoroPhaseCompleted
+            | CountdownFinished
+            | CalendarEventUpcoming
+            | CalendarEventStarted,
+        )
 
     def _release_deferred(self) -> None:
         """將延後通知依來源合併後發出單一摘要事件。"""
@@ -234,7 +247,7 @@ class NotificationCenter(Observer):
             summary['count'] += 1
         self._deferred_ids.clear()
         if grouped:
-            self.notify(Events.NOTIFICATIONS_RELEASED, list(grouped.values()))
+            self.notify(NotificationsReleased(list(grouped.values())))
 
     def _is_quiet(self) -> bool:
         if self._state_getter is None:
@@ -246,25 +259,28 @@ class NotificationCenter(Observer):
         return bool(getattr(snapshot, 'is_quiet', False))
 
     @staticmethod
-    def _build(event: str, args: tuple[Any, ...]) -> tuple[str, str, str] | None:
-        first = args[0] if args else None
-        if event == Events.POMODORO_PHASE_COMPLETE:
-            return SOURCE_POMODORO, "番茄鐘", f"階段結束，進入 {_PHASE_TEXT.get(first, first)}"
-        if event == Events.REMINDER_DUE and isinstance(first, dict):
-            title = first.get('title') or '提醒'
-            return SOURCE_REMINDER, title, first.get('message') or first.get('title') or '提醒時間到了'
-        if event == Events.COUNTDOWN_FINISHED:
-            name = f"「{first}」" if first else ""
+    def _build(event: TypedEvent) -> tuple[str, str, str] | None:
+        if isinstance(event, PomodoroPhaseCompleted):
+            phase = event.new_phase
+            return SOURCE_POMODORO, "番茄鐘", f"階段結束，進入 {_PHASE_TEXT.get(phase, phase)}"
+        if isinstance(event, ReminderDue):
+            reminder = event.reminder
+            title = reminder.get('title') or '提醒'
+            return SOURCE_REMINDER, title, reminder.get('message') or reminder.get('title') or '提醒時間到了'
+        if isinstance(event, CountdownFinished):
+            name = f"「{event.label}」" if event.label else ""
             return SOURCE_COUNTDOWN, "倒數計時", f"{name}倒數結束了"
-        if event == Events.TODO_DUE and isinstance(first, list):
-            overdue = sum(1 for i in first if isinstance(i, dict) and i.get('status') == 'overdue')
-            today = len(first) - overdue
+        if isinstance(event, TodoDue):
+            overdue = sum(
+                1 for item in event.items
+                if isinstance(item, dict) and item.get('status') == 'overdue'
+            )
+            today = len(event.items) - overdue
             return SOURCE_TODO, "待辦提醒", f"逾期 {overdue} 項、今日到期 {today} 項"
-        if event == Events.CALENDAR_EVENT_UPCOMING:
-            minutes = args[1] if len(args) > 1 else 0
-            name = f"「{first}」" if first else "行事曆事件"
-            return SOURCE_CALENDAR, "行事曆預告", f"{name}約 {minutes} 分鐘後開始"
-        if event == Events.CALENDAR_EVENT_STARTED:
-            name = f"「{first}」" if first else "行事曆事件"
+        if isinstance(event, CalendarEventUpcoming):
+            name = f"「{event.summary}」" if event.summary else "行事曆事件"
+            return SOURCE_CALENDAR, "行事曆預告", f"{name}約 {event.minutes} 分鐘後開始"
+        if isinstance(event, CalendarEventStarted):
+            name = f"「{event.summary}」" if event.summary else "行事曆事件"
             return SOURCE_CALENDAR, "行事曆", f"{name}開始，會議中"
         return None

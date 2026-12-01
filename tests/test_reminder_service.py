@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
+from core.typed_events import ReminderDue
 from services.reminder_service import ReminderService
 
 
@@ -101,8 +102,7 @@ class TestReminderService(unittest.TestCase):
         # Assert
         # Should notify
         self.mock_notify.assert_called()
-        args = self.mock_notify.call_args[0]
-        self.assertIn(reminder, args) # The event args
+        self.mock_notify.assert_called_once_with(ReminderDue(reminder))
 
         # Should delete (since it's one-time)
         self.assertEqual(len(self.config_data['reminders']), 0)

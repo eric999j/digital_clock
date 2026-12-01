@@ -9,12 +9,18 @@ logger = logging.getLogger(__name__)
 from core.app_state import AppState
 from core.check_coordinator import CheckCoordinator
 from core.clock_logic_facade import ClockLogicFacade
-from core.events import Events
 from core.observer import Observer
-from core.typed_events import EventPublisher, TypedEvent, as_typed_event
+from core.typed_events import (
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
+    PomodoroPhaseCompleted,
+    PomodoroTick,
+    ScreenshotTriggered,
+    TypedEvent,
+)
 from services.calendar_sync_service import CalendarSyncService
 from services.config_service import ConfigManager
-from services.config_store import ConfigStore, persist_config
+from services.config_store import persist_config
 from services.countdown_service import CountdownService
 from services.hourly_web_service import HourlyWebService
 from services.keyboard_service import KeyboardService
@@ -85,8 +91,7 @@ class ClockLogic(ClockLogicFacade):
         """
         self.ui = ui_controller
         self.config_manager = config_manager
-        self.config_store = ConfigStore(config_manager)
-        self.config = self.config_store.mutable() # 相容舊 UI；型別化存取請使用 config_store
+        self.config = config_manager.load_config()
         self._save_delay_ms = self._resolve_save_delay_ms(self.config)
         self._save_after_id: str | None = None
         self._pending_config: dict[str, Any] | None = None
@@ -163,20 +168,16 @@ class ClockLogic(ClockLogicFacade):
 
     def notify_observers(
         self,
-        event: str | TypedEvent,
-        *args: Any,
-        **kwargs: Any,
+        event: TypedEvent,
     ) -> None:
-        """驗證事件封包並通知觀察者；單一觀察者失敗不影響其餘派發。"""
-        typed = as_typed_event(event, *args, **kwargs)
-        event_name, event_args, event_kwargs = typed.legacy()
+        """通知觀察者；單一觀察者失敗不影響其餘派發。"""
         for observer in self._observers:
             try:
-                observer.update(event_name, *event_args, **event_kwargs)
+                observer.update(event)
             except Exception as e:
                 logger.error(
                     "Observer %s failed handling event %r: %s",
-                    type(observer).__name__, event_name, e,
+                    type(observer).__name__, event.name, e,
                 )
 
     def start(self) -> None:
@@ -195,9 +196,6 @@ class ClockLogic(ClockLogicFacade):
 
     def get_config(self) -> dict[str, Any]:
         """取得目前設定。"""
-        store = getattr(self, 'config_store', None)
-        if store is not None:
-            return store.mutable()
         return self.config_manager.load_config()
 
     def save_current_config(self, config: dict[str, Any] | None = None) -> None:
@@ -355,35 +353,23 @@ class ClockLogic(ClockLogicFacade):
             flush()
 
     def _pomodoro_phase_change(self, phase: str) -> None:
-        self.notify_observers(
-            EventPublisher.publish(Events.POMODORO_PHASE_CHANGE, phase),
-        )
+        self.notify_observers(PomodoroPhaseChanged(phase))
 
     def _pomodoro_tick(self, phase: str, remaining_seconds: int) -> None:
-        self.notify_observers(
-            EventPublisher.publish(
-                Events.POMODORO_TICK,
-                phase,
-                remaining_seconds,
-            ),
-        )
+        self.notify_observers(PomodoroTick(phase, remaining_seconds))
 
     def _pomodoro_phase_complete(self, phase: str) -> None:
-        self.notify_observers(
-            EventPublisher.publish(Events.POMODORO_PHASE_COMPLETE, phase),
-        )
+        self.notify_observers(PomodoroPhaseCompleted(phase))
 
     def _pomodoro_pause_toggled(self, is_paused: bool) -> None:
-        self.notify_observers(
-            EventPublisher.publish(Events.POMODORO_PAUSE_TOGGLED, is_paused),
-        )
+        self.notify_observers(PomodoroPauseToggled(is_paused))
 
     def _on_screenshot_triggered(self) -> None:
         """將截圖事件安全轉送到 Tk 主執行緒。"""
         logger.info("Screenshot shortcut triggered")
         root = getattr(self.ui, 'root', None)
         if root is not None:
-            root.after(0, lambda: self.notify_observers(Events.SCREENSHOT_TRIGGERED))
+            root.after(0, lambda: self.notify_observers(ScreenshotTriggered()))
 
     def on_close(self) -> None:
         """應用程式關閉時的清理工作。"""

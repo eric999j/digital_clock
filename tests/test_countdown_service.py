@@ -2,6 +2,13 @@ import unittest
 from unittest.mock import MagicMock
 
 from core.events import Events
+from core.typed_events import (
+    CountdownCancelled,
+    CountdownFinished,
+    CountdownPauseToggled,
+    CountdownStarted,
+    CountdownTick,
+)
 from services.countdown_service import CountdownService
 
 
@@ -34,7 +41,7 @@ class TestCountdownService(unittest.TestCase):
         self.assertEqual(self.service.state, CountdownService.RUNNING)
         self.assertEqual(self.service.label, "泡麵")
         self.assertEqual(self.service.remaining_seconds(), 90)
-        self.notify.assert_called_once_with(Events.COUNTDOWN_STARTED, 90, "泡麵")
+        self.notify.assert_called_once_with(CountdownStarted(90, "泡麵"))
 
     def test_start_rejects_invalid_seconds(self):
         for bad in (0, -5, CountdownService.MAX_SECONDS + 1, 1.5, "10", True):
@@ -57,7 +64,7 @@ class TestCountdownService(unittest.TestCase):
         self.clock.advance(1)
         self.service.tick()
         self.service.tick()
-        self.notify.assert_called_once_with(Events.COUNTDOWN_TICK, 9, "")
+        self.notify.assert_called_once_with(CountdownTick(9, ""))
 
     def test_remaining_uses_ceiling_so_zero_means_finished(self):
         self.service.start(5)
@@ -71,7 +78,7 @@ class TestCountdownService(unittest.TestCase):
         self.clock.advance(3)
         self.service.tick()
 
-        self.notify.assert_called_once_with(Events.COUNTDOWN_FINISHED, "泡麵", 3)
+        self.notify.assert_called_once_with(CountdownFinished("泡麵", 3))
         self.assertFalse(self.service.is_active)
         self.assertEqual(self.service.remaining_seconds(), 0)
 
@@ -84,7 +91,7 @@ class TestCountdownService(unittest.TestCase):
         self.notify.reset_mock()
         self.clock.advance(30)
         self.service.tick()
-        self.assertEqual(self._events(), [Events.COUNTDOWN_FINISHED])
+        self.assertEqual(self._events(), [CountdownFinished("", 3)])
 
     def test_pause_freezes_remaining_time(self):
         self.service.start(60)
@@ -96,7 +103,7 @@ class TestCountdownService(unittest.TestCase):
         self.assertEqual(self.service.remaining_seconds(), 50)
 
         self.service.tick()  # 暫停中不會觸發結束或 TICK
-        self.assertNotIn(Events.COUNTDOWN_FINISHED, self._events())
+        self.assertNotIn(Events.COUNTDOWN_FINISHED, [event.name for event in self._events()])
 
     def test_resume_continues_from_paused_remaining(self):
         self.service.start(60)
@@ -116,8 +123,11 @@ class TestCountdownService(unittest.TestCase):
         self.service.toggle_pause()
         self.assertEqual(self.service.state, CountdownService.RUNNING)
 
-        paused_events = [c for c in self.notify.call_args_list if c.args[0] == Events.COUNTDOWN_PAUSE_TOGGLED]
-        self.assertEqual([c.args[1] for c in paused_events], [True, False])
+        paused_events = [
+            c.args[0] for c in self.notify.call_args_list
+            if isinstance(c.args[0], CountdownPauseToggled)
+        ]
+        self.assertEqual([event.is_paused for event in paused_events], [True, False])
 
     def test_pause_resume_are_noops_in_wrong_state(self):
         self.service.pause()
@@ -136,7 +146,7 @@ class TestCountdownService(unittest.TestCase):
         self.service.cancel()
         self.service.cancel()
 
-        self.notify.assert_called_once_with(Events.COUNTDOWN_CANCELLED, "測試")
+        self.notify.assert_called_once_with(CountdownCancelled("測試"))
         self.assertFalse(self.service.is_active)
         self.assertEqual(self.service.label, "")
 

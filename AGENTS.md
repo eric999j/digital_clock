@@ -46,7 +46,7 @@ Python 3.13 + `pynput`（Windows 另需 `tzdata`，供多時區使用）；`tkin
 
 | 模式 | 檔案 | 注意 |
 |---|---|---|
-| Observer | `core/observer.py` | UI 實作 `update(event, *args, **kwargs)` |
+| Observer | `core/observer.py` | UI 實作 `update(event: TypedEvent)`，事件 payload 由具體事件類別定義 |
 | Strategy | `strategies/base.py` | 新策略必須繼承 `BaseStrategy` 並實作 `check()` |
 | Command | `core/todo_commands.py` | `TodoCommand.execute()` 回傳 False 表示無變更（不入歷史）；redo 會重新 `execute()`，需可重入 |
 

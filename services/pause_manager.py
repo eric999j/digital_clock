@@ -2,8 +2,13 @@
 from collections.abc import Callable
 from typing import Any
 
-from core.events import Events
 from core.pause_policy import MANUAL_SOURCE, PAUSE_KEYS, PausePolicy, PauseState
+from core.typed_events import (
+    HourlyWebPauseToggled,
+    ReminderPauseToggled,
+    TypedEvent,
+    VacationToggled,
+)
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 
@@ -18,7 +23,7 @@ class PauseManager:
     _PAUSE_KEYS = PAUSE_KEYS
     _MANUAL = MANUAL_SOURCE
 
-    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[str, Any], None]) -> None:
+    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[TypedEvent], None]) -> None:
         self.config_manager = config_manager
         self.notify = notify_callback
         self._pomodoro_stop: Callable[[], None] = lambda: None
@@ -90,8 +95,8 @@ class PauseManager:
         self._sync_legacy_fields(config, sources, vacation_sources)
         persist_config(self.config_manager, config)
         if was_paused != is_paused:
-            event = Events.REMINDER_PAUSE_TOGGLED if key == 'reminder' else Events.HOURLY_WEB_PAUSE_TOGGLED
-            self.notify(event, is_paused)
+            event = ReminderPauseToggled(is_paused) if key == 'reminder' else HourlyWebPauseToggled(is_paused)
+            self.notify(event)
 
     def toggle_pause(self, key: str) -> None:
         """切換指定功能的手動暫停來源。"""
@@ -121,12 +126,12 @@ class PauseManager:
         for key in self._PAUSE_KEYS:
             after = bool(sources[key])
             if before[key] != after:
-                event = Events.REMINDER_PAUSE_TOGGLED if key == 'reminder' else Events.HOURLY_WEB_PAUSE_TOGGLED
-                self.notify(event, after)
+                event = ReminderPauseToggled(after) if key == 'reminder' else HourlyWebPauseToggled(after)
+                self.notify(event)
         if was_vacation != is_vacation:
             if is_vacation:
                 self._pomodoro_stop()
-            self.notify(Events.VACATION_TOGGLED, is_vacation)
+            self.notify(VacationToggled(is_vacation))
 
     def toggle_vacation(self, source: str = _MANUAL) -> None:
         """切換指定來源的休假狀態。

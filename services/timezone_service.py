@@ -7,7 +7,7 @@ from functools import cache
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from core.events import Events
+from core.typed_events import TimezonesUpdated, TypedEvent
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 
@@ -61,13 +61,13 @@ class TimezoneService:
 
     MAX_ZONES: int = 3
 
-    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[..., None]) -> None:
+    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[TypedEvent], None]) -> None:
         """
         初始化多時區服務。
 
         Args:
             config_manager: 設定管理器
-            notify_callback: 通知回調函數 (event, *args)
+            notify_callback: 型別化事件通知回調
         """
         self.config_manager = config_manager
         self.notify = notify_callback
@@ -120,7 +120,7 @@ class TimezoneService:
         config = self.config_manager.load_config()
         config.setdefault('timezones', {})['selected'] = selected
         persist_config(self.config_manager, config)
-        self.notify(Events.TIMEZONES_UPDATED, list(selected))
+        self.notify(TimezonesUpdated(list(selected)))
         return key in selected
 
     def get_zone_times(

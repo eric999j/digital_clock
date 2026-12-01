@@ -12,6 +12,7 @@ from typing import Any
 
 from core.clock_logic import ClockLogic
 from core.observer import Observer
+from core.typed_events import TypedEvent
 from services.config_service import ConfigManager
 from services.log_service import LogService
 from ui.clock_renderer import ClockRenderer
@@ -165,21 +166,19 @@ class DigitalClock(FeatureEventController, Observer):
         """設定事件處理映射。"""
         self._event_handlers = build_event_handlers(self)
 
-    def update(self, event: str, *args: Any, **kwargs: Any) -> None:
+    def update(self, event: TypedEvent) -> None:
         """
         Observer 事件處理。
 
         Args:
-            event: 事件名稱
-            *args: 位置參數
-            **kwargs: 關鍵字參數
+            event: 型別化事件物件
         """
         try:
-            handler = self._event_handlers.get(event)
+            handler = self._event_handlers.get(event.name)
             if handler:
-                handler(*args, **kwargs)
+                handler(*event.args)
         except Exception as e:
-            logger.error("Error handling event %s: %s", event, e)
+            logger.error("Error handling event %s: %s", event.name, e)
 
     def _setup_window(self) -> None:
         """初始化視窗屬性、大小與位置。"""
