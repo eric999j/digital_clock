@@ -9,31 +9,20 @@ from ui.main_window import DigitalClock
 
 
 class TestHourlyWebUpdatedThemeSync(unittest.TestCase):
-    def test_on_hourly_web_updated_preserves_in_memory_theme(self):
+    def test_on_hourly_web_updated_preserves_in_memory_theme_and_keeps_ui_config_scoped(self):
         ui = DigitalClock.__new__(DigitalClock)
         ui.config = {
             'appearance': {'theme': 'caramel'},
-            'hourly_web_reminder': {'url_rules': []},
-            'reminders': [],
-            'vacation_schedules': [],
         }
         ui.logic = MagicMock()
-        ui.logic.get_config.return_value = {
-            'appearance': {'theme': 'earth'},
-            'hourly_web_reminder': {'url_rules': [{'url': 'https://example.com', 'start_hour': 9, 'end_hour': 10}]},
-            'reminders': [{'title': 't'}],
-            'vacation_schedules': [{'start': '2026-09-02', 'end': '2026-09-02'}],
-        }
         ui._show_themed_info = MagicMock()
         ui.event_controller = FeatureEventController(ui)
         ui._setup_event_handlers()
 
         ui.update(HourlyWebUpdated())
 
-        self.assertEqual(ui.config['appearance']['theme'], 'caramel')
-        self.assertEqual(len(ui.config['hourly_web_reminder']['url_rules']), 1)
-        self.assertEqual(len(ui.config['reminders']), 1)
-        self.assertEqual(len(ui.config['vacation_schedules']), 1)
+        self.assertEqual(ui.config, {'appearance': {'theme': 'caramel'}})
+        ui.logic.get_config.assert_not_called()
         ui._show_themed_info.assert_called_once_with('整點啟動設定已更新！')
 
 

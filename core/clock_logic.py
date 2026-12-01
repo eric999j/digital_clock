@@ -31,46 +31,34 @@ from services.vacation_schedule_service import VacationScheduleService
 if TYPE_CHECKING:
     import tkinter as tk
 
-
-def _build_config_patch(
-    original: dict[str, Any],
-    updated: dict[str, Any],
-) -> dict[str, tuple[str, Any]]:
-    """建立遞迴設定變更集，保留新增、取代與刪除語意。"""
-    patch: dict[str, tuple[str, Any]] = {}
-    for key in original.keys() - updated.keys():
-        patch[key] = ('delete', None)
-    for key, value in updated.items():
-        if key not in original:
-            patch[key] = ('replace', copy.deepcopy(value))
-            continue
-        previous = original[key]
-        if isinstance(previous, dict) and isinstance(value, dict):
-            nested = _build_config_patch(previous, value)
-            if nested:
-                patch[key] = ('merge', nested)
-        elif previous != value:
-            patch[key] = ('replace', copy.deepcopy(value))
-    return patch
+UI_CONFIG_SECTIONS: tuple[str, ...] = (
+    'window',
+    'appearance',
+    'ui_behavior',
+    'system',
+    'themes',
+    'deleted_themes',
+)
 
 
-def _apply_config_patch(
+def extract_ui_config(config: dict[str, Any]) -> dict[str, Any]:
+    """擷取 UI 獨佔擁有的設定區段，避免 UI 持有過期的業務設定副本。"""
+    return {
+        key: copy.deepcopy(config[key])
+        for key in UI_CONFIG_SECTIONS
+        if key in config
+    }
+
+
+def _merge_ui_config(
     latest: dict[str, Any],
-    patch: dict[str, tuple[str, Any]],
+    ui_config: dict[str, Any],
 ) -> dict[str, Any]:
-    """將設定變更集套用至最新完整設定，不覆蓋無關欄位。"""
+    """將 UI 擁有的設定區段覆寫回最新完整設定，保留所有服務擁有的欄位。"""
     merged = copy.deepcopy(latest)
-    for key, (operation, value) in patch.items():
-        if operation == 'delete':
-            merged.pop(key, None)
-        elif operation == 'merge':
-            current = merged.get(key)
-            base = current if isinstance(current, dict) else {}
-            merged[key] = _apply_config_patch(base, value)
-        elif operation == 'replace':
-            merged[key] = copy.deepcopy(value)
-        else:
-            raise ValueError(f"Unknown config patch operation: {operation}")
+    for key in UI_CONFIG_SECTIONS:
+        if key in ui_config:
+            merged[key] = copy.deepcopy(ui_config[key])
     return merged
 
 
@@ -87,11 +75,10 @@ class ClockLogic(ClockLogicFacade):
         """
         self.ui = ui_controller
         self.config_manager = config_manager
-        self.config = config_manager.load_config()
-        self._save_delay_ms = self._resolve_save_delay_ms(self.config)
+        initial_config = config_manager.load_config(read_only=True)
+        self._save_delay_ms = self._resolve_save_delay_ms(initial_config)
         self._save_after_id: str | None = None
         self._pending_config: dict[str, Any] | None = None
-        self._pending_config_base: dict[str, Any] | None = None
         self._pending_window_position: tuple[int, int] | None = None
         self._observers: list[Observer] = []
 
@@ -185,9 +172,13 @@ class ClockLogic(ClockLogicFacade):
         self.hourly_service.run_startup_rules()
         self.keyboard_service.start()
 
-    def get_config(self) -> dict[str, Any]:
+    def get_config(self, read_only: bool = False) -> dict[str, Any]:
         """取得目前設定。"""
-        return self.config_manager.load_config()
+        return self.config_manager.load_config(read_only=read_only)
+
+    def get_ui_config(self) -> dict[str, Any]:
+        """取得僅包含 UI 擁有區段的獨立設定副本。"""
+        return extract_ui_config(self.config_manager.load_config(read_only=True))
 
     def save_current_config(self, config: dict[str, Any] | None = None) -> None:
         """儲存目前設定到檔案。若傳入 config 則儲存該設定，否則從磁碟重新載入後儲存。"""
@@ -213,15 +204,13 @@ class ClockLogic(ClockLogicFacade):
 
     def schedule_save(self, config: dict[str, Any] | None = None) -> None:
         """
-        防抖延遲儲存設定，避免拖曳時頻繁寫入磁碟。
+        防抖延遲儲存 UI 擁有的設定區段，避免頻繁寫入磁碟且不覆蓋服務欄位。
 
         Args:
-            config: 要儲存的設定字典；若為 None 則從磁碟重新載入後儲存。
+            config: 要儲存的 UI 設定字典；若為 None 則從設定管理器載入後儲存。
         """
         if config is not None:
-            if self._pending_config_base is None:
-                self._pending_config_base = self.config_manager.load_config()
-            self._pending_config = copy.deepcopy(config)
+            self._pending_config = extract_ui_config(config)
             if self._pending_window_position is not None:
                 x, y = self._pending_window_position
                 self._pending_config.setdefault('window', {})['x'] = x
@@ -264,21 +253,16 @@ class ClockLogic(ClockLogicFacade):
         self._save_after_id = scheduler.after(self._save_delay_ms, self._do_save)
 
     def _do_save(self) -> None:
-        """合併待儲存狀態，並將實際磁碟寫入交給背景 worker。"""
+        """合併待儲存的 UI 區段，並將實際磁碟寫入交給背景 worker。"""
         self._save_after_id = None
         pending = self._pending_config
         pending_window_position = self._pending_window_position
         if pending is not None:
-            base = copy.deepcopy(self._pending_config_base or pending)
-            change_set = copy.deepcopy(pending)
+            ui_sections = copy.deepcopy(pending)
             self._write_config_update(
-                lambda latest: _apply_config_patch(
-                    latest,
-                    _build_config_patch(base, change_set),
-                ),
+                lambda latest: _merge_ui_config(latest, ui_sections),
             )
             self._pending_config = None
-            self._pending_config_base = None
             self._pending_window_position = None
         elif pending_window_position is not None:
             x, y = pending_window_position

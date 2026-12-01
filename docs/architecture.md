@@ -468,9 +468,8 @@ ClockLogic.notify_observers(...)
 因此目前流程是：
 
 ```text
-UI / Service 修改記憶體設定
-→ schedule_save()
-→ 合併最新設定
+UI 修改自身擁有的外觀／視窗區段（ui.config）
+→ schedule_save() 僅覆寫 UI 區段至最新設定（不碰業務欄位）
 → ConfigWriter 背景佇列
 → 寫入 .tmp
 → flush/fsync

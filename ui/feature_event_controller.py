@@ -130,7 +130,8 @@ class FeatureEventController:
         from ui.popup_utils import show_reminder_popup_window
 
         reminder = event.reminder
-        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        if not reminder.get("weekdays"):
+            self._schedule_reminder_menu_update()
         if self._notification_should_defer(event):
             return
         display_text = (
@@ -168,8 +169,7 @@ class FeatureEventController:
             self._reminder_popups.remove(popup)
 
     def on_reminder_snoozed(self, event: ReminderSnoozed) -> None:
-        """稍後提醒後同步提醒清單並刷新選單。"""
-        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        """稍後提醒後刷新提醒選單。"""
         self._schedule_reminder_menu_update()
 
     def on_countdown_changed(self, event: TypedEvent) -> None:
@@ -201,8 +201,7 @@ class FeatureEventController:
         )
 
     def on_timezones_updated(self, event: TimezonesUpdated) -> None:
-        """同步多時區設定並刷新資訊列。"""
-        self.ui.config["timezones"] = self.ui.logic.get_config().get("timezones", {})
+        """多時區設定更新後刷新資訊列。"""
         self.ui._refresh_info_lines()
 
     def on_screenshot_triggered(self, event: ScreenshotTriggered) -> None:
@@ -233,17 +232,14 @@ class FeatureEventController:
             )
 
     def on_reminder_added(self, event: ReminderAdded) -> None:
-        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
         self.ui._show_themed_info("提醒已設定成功！")
         self._schedule_reminder_menu_update()
 
     def on_reminder_updated(self, event: ReminderUpdated) -> None:
-        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
         self.ui._show_themed_info("提醒已更新！")
         self._schedule_reminder_menu_update()
 
     def on_reminder_deleted(self, event: ReminderDeleted) -> None:
-        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
         self.ui._show_themed_info("提醒已刪除。")
         self._schedule_reminder_menu_update()
 
@@ -263,18 +259,9 @@ class FeatureEventController:
             logger.debug("Clock window closed before reminder menu refresh")
 
     def on_hourly_web_updated(self, event: HourlyWebUpdated) -> None:
-        fresh = self.ui.logic.get_config()
-        self.ui.config["hourly_web_reminder"] = fresh.get(
-            "hourly_web_reminder", {}
-        )
-        self.ui.config["reminders"] = fresh.get("reminders", [])
-        self.ui.config["vacation_schedules"] = fresh.get(
-            "vacation_schedules", []
-        )
         self.ui._show_themed_info("整點啟動設定已更新！")
 
     def on_hourly_web_pause_toggled(self, event: HourlyWebPauseToggled) -> None:
-        self._sync_pause_config()
         label = "啟動" if event.is_paused else "暫停"
         try:
             self.ui.hourly_web_menu.entryconfigure(1, label=label)
@@ -282,45 +269,13 @@ class FeatureEventController:
             logger.warning("Error updating hourly web menu: %s", e)
 
     def on_reminder_pause_toggled(self, event: ReminderPauseToggled) -> None:
-        self._sync_pause_config()
         label = "啟動" if event.is_paused else "暫停"
         try:
             self.ui.reminder_menu.entryconfigure(1, label=label)
         except Exception as e:
             logger.warning("Error updating reminder menu: %s", e)
 
-    def _sync_pause_config(self) -> None:
-        """同步服務直接儲存的暫停狀態。"""
-        fresh = self.ui.logic.get_config()
-        for key in (
-            "pause_sources",
-            "vacation_sources",
-            "reminder_paused",
-            "on_vacation",
-            "on_vacation_source",
-            "vacation_previous_state",
-        ):
-            if key in fresh:
-                self.ui.config[key] = fresh[key]
-            else:
-                self.ui.config.pop(key, None)
-        self.ui.config["hourly_web_reminder"] = fresh.get(
-            "hourly_web_reminder", {}
-        )
-
     def on_vacation_toggled(self, event: VacationToggled) -> None:
-        fresh = self.ui.logic.get_config()
-        for key in (
-            "on_vacation",
-            "on_vacation_source",
-            "vacation_previous_state",
-            "reminder_paused",
-            "hourly_web_reminder",
-        ):
-            if key in fresh:
-                self.ui.config[key] = fresh[key]
-            else:
-                self.ui.config.pop(key, None)
         self.ui._update_vacation_menu()
 
     def on_vacation_schedule_added(self, event: VacationScheduleAdded) -> None:
@@ -384,8 +339,10 @@ class FeatureEventController:
         self.ui._refresh_info_lines()
 
     def on_todo_remind_toggled(self, event: TodoRemindToggled) -> None:
-        """同步待辦提醒開關。"""
-        self.ui.config.setdefault("todo", {})["remind_enabled"] = bool(event.enabled)
+        """同步右鍵選單中的待辦提醒勾選狀態。"""
+        context_menu = getattr(self.ui, "context_menu", None)
+        if context_menu is not None and hasattr(context_menu, "refresh_todo_menu"):
+            context_menu.refresh_todo_menu()
 
     def on_todo_due(self, event: TodoDue) -> None:
         """顯示今日到期與逾期待辦提醒。"""
@@ -425,9 +382,8 @@ class FeatureEventController:
 
     def on_calendar_event_started(self, event: CalendarEventStarted) -> None:
         self._close_calendar_popup()
-        if not self.ui.config.get("calendar_sync", {}).get(
-            "show_in_meeting", True
-        ):
+        settings = self.ui.logic.get_calendar_sync_settings()
+        if not settings.get("show_in_meeting", True):
             return
         if self._notification_should_defer(event):
             return

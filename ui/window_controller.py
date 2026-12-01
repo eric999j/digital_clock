@@ -58,21 +58,15 @@ class WindowController:
         def open_window() -> None:
             try:
                 theme = self.ui._get_current_theme()
-                fresh = self.ui.logic.get_config()
-                self.ui.config['hourly_web_reminder'] = fresh.get(
+                hourly_config = self.ui.logic.get_config().get(
                     'hourly_web_reminder',
                     {},
-                )
-                self.ui.config['reminders'] = fresh.get('reminders', [])
-                self.ui.config['vacation_schedules'] = fresh.get(
-                    'vacation_schedules',
-                    [],
                 )
                 HourlyWebWindow(
                     self.ui.root,
                     self.ui.logic.update_hourly_web_reminder,
                     theme,
-                    self.ui.config['hourly_web_reminder'],
+                    hourly_config,
                     geometry=self.ui.config['ui_behavior'][
                         'hourly_web_window_geometry'
                     ],

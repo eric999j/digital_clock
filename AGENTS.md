@@ -115,7 +115,7 @@ Python 3.13 + `pynput`（Windows 另需 `tzdata`，供多時區使用）；`tkin
 - **循環引用**：`ClockLogic` ↔ `DigitalClock` 互相引用，新模組引用 UI 時須使用 `TYPE_CHECKING` guard
 - **tkinter 線程安全**：背景線程不可直接操作 UI，用 `root.after()` 排程
 - **Windows 專用程式碼**：`ctypes.windll` 在非 Windows 會失敗，需 platform check
-- **schedule_save() 時序**：`schedule_save()` 僅延遲磁碟寫入，記憶體狀態立即生效。開子視窗或更新選單時必須從記憶體讀取，**絕不可**再呼叫 `get_config()` 從磁碟快取——否則會拿到未儲存的舊值（主題、提醒清單等）
+- **UI 設定所有權與 `schedule_save()` 時序**：`DigitalClock.config` 只持有 UI 區段（`window`、`appearance`、`ui_behavior`、`system`、`themes`、`deleted_themes`）；`schedule_save()` 延遲落盤時只覆寫這些區段，因此開子視窗時主題等外觀必須直接讀 `ui.config`（勿從 `get_config()` 重讀以免拿到尚未落盤的舊主題）。業務設定（提醒、暫停、待辦、時區、行事曆等）一律由對應 Service／`ConfigManager` 權威管理，切勿拷貝回 `ui.config`
 - **ttk 樣式命名**：`ttk.LabelFrame` 對應樣式 key 為 `TLabelframe`（小寫 `f`），誤用 `TLabelFrame` 會導致 layout 找不到
 - **暫停狀態**：所有暫停/休假判斷必須透過 `PauseManager`，不可直接讀取 config 欄位
 - **tkinter pack 順序**：視窗底部元件（按鈕列）必須**先** `pack(side=BOTTOM)`，再 pack 可展開的中間區塊（`expand=True`），否則按鈕會被推出可視範圍

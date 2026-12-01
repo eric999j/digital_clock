@@ -298,6 +298,15 @@ class TodoService:
     def is_remind_enabled(self) -> bool:
         return bool(self.config_manager.load_config(read_only=True).get('todo', {}).get('remind_enabled', True))
 
+    def is_shown_in_info_bar(self) -> bool:
+        return bool(self.config_manager.load_config(read_only=True).get('todo', {}).get('show_in_info_bar', True))
+
+    def set_shown_in_info_bar(self, shown: bool) -> None:
+        """寫入「時鐘資訊列顯示待辦數」開關。"""
+        config = self.config_manager.load_config()
+        config.setdefault('todo', {})['show_in_info_bar'] = bool(shown)
+        persist_config(self.config_manager, config)
+
     def set_remind_enabled(self, enabled: bool) -> None:
         """寫入「整點提醒到期待辦」開關。"""
         config = self.config_manager.load_config()

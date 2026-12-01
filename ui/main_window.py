@@ -41,7 +41,7 @@ class DigitalClock(Observer):
         self._ui_scale: float = get_scale_factor(self.root)
         self.logic = ClockLogic(self, config_manager)
         self.logic.add_observer(self)  # 註冊為 observer
-        self.config = self.logic.get_config()
+        self.config = self.logic.get_ui_config()
         self.window_controller = WindowController(self)
         self.event_controller = FeatureEventController(self)
 
@@ -760,16 +760,13 @@ class DigitalClock(Observer):
         lead_minutes: int,
         show_in_meeting: bool = True,
     ) -> None:
-        """儲存行事曆設定，並只同步該區塊。"""
+        """儲存行事曆同步設定。"""
         self.logic.update_calendar_sync_settings(
             enabled,
             ics_url,
             refresh_minutes,
             lead_minutes,
             show_in_meeting,
-        )
-        self.config["calendar_sync"] = self.logic.get_config().get(
-            "calendar_sync", {}
         )
 
     def _check_log_cleanup(self) -> None:

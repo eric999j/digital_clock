@@ -297,10 +297,10 @@ class TestContextMenuIntegration(unittest.TestCase):
         task = clock.logic.todo_service.add_task("資訊列待辦")
         try:
             self.assertIn("待辦 1 項", clock._compose_info_lines())
-            clock.config['todo']['show_in_info_bar'] = False
+            clock.logic.todo_service.set_shown_in_info_bar(False)
             self.assertFalse(any(line.startswith("待辦") for line in clock._compose_info_lines()))
         finally:
-            clock.config['todo']['show_in_info_bar'] = True
+            clock.logic.todo_service.set_shown_in_info_bar(True)
             clock.logic.todo_service.delete_tasks([task.id])
         self.assertFalse(any(line.startswith("待辦") for line in clock._compose_info_lines()))
 

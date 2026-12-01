@@ -171,3 +171,6 @@ class ClockLogicFacade:
 
     def is_todo_remind_enabled(self) -> bool:
         return self.todo_service.is_remind_enabled()
+
+    def is_todo_shown_in_info_bar(self) -> bool:
+        return self.todo_service.is_shown_in_info_bar()

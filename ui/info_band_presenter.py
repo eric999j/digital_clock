@@ -56,7 +56,7 @@ class InfoBandPresenter:
             lines.append(f"{name}倒數 {remaining}{paused}")
 
         pending = getattr(ui, '_todo_pending', 0)
-        if pending > 0 and ui.config.get('todo', {}).get('show_in_info_bar', True):
+        if pending > 0 and ui.logic.is_todo_shown_in_info_bar():
             lines.append(f"待辦 {pending} 項")
 
         time_format = ui.config['appearance'].get('time_format', '24h')
