@@ -40,4 +40,4 @@ class CountdownMenu(Menu):
                 command=lambda m=minutes: self.logic.start_countdown(m * 60),
             )
         self.add_separator()
-        self.add_command(label="自訂...", command=self.logic.open_countdown_window)
+        self.add_command(label="自訂...", command=self.ui.window_controller.open_countdown)

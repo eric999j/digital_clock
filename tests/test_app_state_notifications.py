@@ -272,13 +272,6 @@ class TestClockLogicIntegration(unittest.TestCase):
         self.assertEqual(recorder.events.count(Events.NOTIFICATION_ADDED), 1)
         self.assertEqual(recorder.events.count(Events.NOTIFICATIONS_CHANGED), 1)
 
-    def test_open_notification_center_dispatches_event(self) -> None:
-        logic = self._logic()
-        recorder = _Recorder()
-        logic.add_observer(recorder)
-        logic.open_notification_center()
-        self.assertEqual(recorder.events, [Events.OPEN_NOTIFICATION_CENTER])
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -14,7 +14,6 @@ from core.typed_events import (
 )
 from core.url_validator import is_safe_url
 from services.countdown_service import CountdownService
-from ui.window_controller import WindowController
 
 logger = logging.getLogger(__name__)
 
@@ -136,10 +135,6 @@ class FeatureEventController:
         """同步多時區設定並刷新資訊列。"""
         self.config["timezones"] = self.logic.get_config().get("timezones", {})
         self._refresh_info_lines()
-
-    def _on_open_countdown_window(self, *args) -> None:
-        """開啟自訂倒數視窗。"""
-        self._get_window_controller().open_countdown()
 
     def _on_screenshot_triggered(self, *args: Any) -> None:
         """截圖時暫時隱藏時鐘。"""
@@ -299,18 +294,6 @@ class FeatureEventController:
     def _on_vacation_schedule_updated(self, *args) -> None:
         self._update_vacation_menu()
 
-    def _on_open_reminder_window(
-        self,
-        reminder_to_edit: dict[str, Any] | None = None,
-        *args,
-    ) -> None:
-        """開啟設定提醒的視窗。"""
-        self._get_window_controller().open_reminder(reminder_to_edit)
-
-    def _on_open_hourly_web_window(self, *args) -> None:
-        """開啟整點啟動設定視窗。"""
-        self._get_window_controller().open_hourly()
-
     def _live_todo_window(self) -> tk.Toplevel | None:
         """回傳仍存在的待辦視窗，否則 None。"""
         window = getattr(self, "_todo_window", None)
@@ -334,10 +317,6 @@ class FeatureEventController:
             )
         except tk.TclError:
             return None
-
-    def _on_open_notification_center(self, *args) -> None:
-        """開啟通知中心；已開啟時只帶到前景。"""
-        self._get_window_controller().open_notification_center()
 
     def _on_notifications_changed(self, *args) -> None:
         """通知清單變動時同步開啟中的視窗。"""
@@ -385,10 +364,6 @@ class FeatureEventController:
             if callable(should_defer)
             else False
         )
-
-    def _on_open_todo_window(self, *args) -> None:
-        """開啟待辦事項視窗；已開啟時只帶到前景。"""
-        self._get_window_controller().open_todo()
 
     def _save_todo_window_geometry(self, size: str) -> None:
         """待辦視窗關閉時記住視窗大小。"""
@@ -472,26 +447,6 @@ class FeatureEventController:
             sections.append(f"…還有 {len(items) - shown} 項，請到待辦視窗查看")
         return "\n\n".join(sections)
 
-    def _on_open_vacation_schedule_window(
-        self,
-        schedule_to_edit: dict[str, Any] | None = None,
-        *args,
-    ) -> None:
-        """開啟新增或編輯休假排程視窗。"""
-        self._get_window_controller().open_vacation_schedule(schedule_to_edit)
-
-    def _on_open_calendar_sync_window(self, *args) -> None:
-        """開啟行事曆同步設定視窗。"""
-        self._get_window_controller().open_calendar_sync()
-
-    def _get_window_controller(self) -> WindowController:
-        """取得功能視窗控制器，支援未完整初始化的測試替身。"""
-        controller = getattr(self, "_window_controller", None)
-        if controller is None:
-            controller = WindowController(self)
-            self._window_controller = controller
-        return controller
-
     def _save_calendar_sync_settings(
         self,
         enabled: bool,
@@ -573,12 +528,3 @@ class FeatureEventController:
                 popup.destroy()
         except tk.TclError:
             logger.debug("Calendar popup already destroyed")
-
-    def _open_vacation_schedule_editor(
-        self,
-        schedule: dict[str, Any],
-    ) -> None:
-        """排程選單關閉後開啟編輯視窗。"""
-        self.root.after_idle(
-            lambda: self._on_open_vacation_schedule_window(schedule)
-        )

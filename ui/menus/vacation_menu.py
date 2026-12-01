@@ -41,8 +41,8 @@ class VacationMenu(Menu):
         self.add_command(label=toggle_label, command=self.logic.toggle_vacation)
 
         self.add_separator()
-        self.add_command(label="新增勿擾排程...", command=self.logic.open_vacation_schedule_window)
-        self.add_command(label="行事曆同步設定...", command=self.logic.open_calendar_sync_window)
+        self.add_command(label="新增勿擾排程...", command=self.ui.window_controller.open_vacation_schedule)
+        self.add_command(label="行事曆同步設定...", command=self.ui.window_controller.open_calendar_sync)
         self.add_separator()
 
         schedules = self.logic.list_vacation_schedules()
@@ -74,7 +74,7 @@ class VacationMenu(Menu):
         self.ui._update_menu_colors(item_menu)
         item_menu.add_command(
             label="編輯",
-            command=lambda s=schedule: self.ui._open_vacation_schedule_editor(s),
+            command=lambda s=schedule: self.ui.window_controller.open_vacation_schedule(s),
         )
         item_menu.add_command(
             label="刪除",

@@ -80,7 +80,7 @@ Python 3.13 + `pynput`（Windows 另需 `tzdata`，供多時區使用）；`tkin
 | `ui/menus/` | `context_menu.py`、`reminder_menu.py`、`vacation_menu.py`，右鍵選單子元件 |
 | `services/todo_service.py` | 待辦任務樹與復原/重做。**所有變更必須經 `core/todo_commands.py` 的 `TodoCommand`**（即 `add_task/update_task/delete_tasks/toggle_done/move_task/remove_link/import_file`），禁止直接改 `tasks` 樹；每次變更同步寫檔並發 `Events.TODO_UPDATED`（參數為未完成數）。`move_task` 僅接受語意位置（`POSITION_*`），座標轉換屬於 UI |
 | `services/todo_store.py` | `~/.digital_clock/todos.json` 原子寫入、損毀改名 `.bak`、匯入 todo_list `tasks.json`；待辦資料只存本機，不得寫入專案目錄或紀錄任務文字到日誌 |
-| `ui/todo_window.py` | 待辦視窗（單例，由 `DigitalClock._on_open_todo_window` 開啟）。配色只跟隨時鐘主題（`apply_theme(theme)`），**不提供深色切換**；樹狀 tag 每個選項（font/foreground/background）各自独立、同一項目同一選項最多一個 tag |
+| `ui/todo_window.py` | 待辦視窗（單例，由 UI 的 `WindowController.open_todo()` 開啟）。配色只跟隨時鐘主題（`apply_theme(theme)`），**不提供深色切換**；樹狀 tag 每個選項（font/foreground/background）各自独立、同一項目同一選項最多一個 tag |
 
 ### 整點啟動（原「整點網頁」）Config 結構
 

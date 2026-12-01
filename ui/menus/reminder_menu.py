@@ -36,7 +36,7 @@ class ReminderMenu(Menu):
     def update_menu(self) -> None:
         """更新提醒選單內容。"""
         self.delete(0, tk.END)
-        self.add_command(label="新增提醒...", command=self.logic.open_reminder_window)
+        self.add_command(label="新增提醒...", command=self.ui.window_controller.open_reminder)
 
         # 加入暫停/啟動按鈕
         pause_label = "啟動" if self.logic.is_reminder_paused() else "暫停"
@@ -88,7 +88,7 @@ class ReminderMenu(Menu):
                 # 建立子選單來提供編輯與刪除功能
                 item_menu = Menu(self, tearoff=0)
                 self.ui._update_menu_colors(item_menu)
-                item_menu.add_command(label="編輯", command=lambda x=r: self.logic.open_reminder_window(x))
+                item_menu.add_command(label="編輯", command=lambda x=r: self.ui.window_controller.open_reminder(x))
                 item_menu.add_command(label="刪除", command=lambda x=r: self.ui._confirm_delete_reminder(x))
 
                 self.add_cascade(label=_truncate(label), menu=item_menu)

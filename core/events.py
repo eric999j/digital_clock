@@ -51,14 +51,6 @@ class Events:
     CALENDAR_EVENT_STARTED = 'calendar_event_started'
     CALENDAR_EVENT_ENDED = 'calendar_event_ended'
 
-    # UI 開窗請求（由 ClockLogic 發出，UI Observer 處理）
-    OPEN_REMINDER_WINDOW = 'open_reminder_window'
-    OPEN_HOURLY_WEB_WINDOW = 'open_hourly_web_window'
-    OPEN_VACATION_SCHEDULE_WINDOW = 'open_vacation_schedule_window'
-    OPEN_COUNTDOWN_WINDOW = 'open_countdown_window'
-    OPEN_CALENDAR_SYNC_WINDOW = 'open_calendar_sync_window'
-    OPEN_TODO_WINDOW = 'open_todo_window'
-
     # 系統快捷鍵事件
     SCREENSHOT_TRIGGERED = 'screenshot_triggered'
 
@@ -67,4 +59,3 @@ class Events:
     NOTIFICATION_ADDED = 'notification_added'
     NOTIFICATIONS_CHANGED = 'notifications_changed'
     NOTIFICATIONS_RELEASED = 'notifications_released'
-    OPEN_NOTIFICATION_CENTER = 'open_notification_center'

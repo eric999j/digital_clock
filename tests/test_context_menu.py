@@ -265,6 +265,20 @@ class TestContextMenuIntegration(unittest.TestCase):
         finally:
             center.clear()
 
+    def test_notification_menu_opens_without_publishing_a_window_request(self) -> None:
+        clock = self.clock
+        menu = clock.context_menu
+        try:
+            with patch.object(clock.logic, "notify_observers") as notify:
+                menu.invoke(self._labels(menu).index("通知中心…"))
+                notify.assert_not_called()
+            clock.root.update()
+            self.assertIsNotNone(clock._live_notification_window())
+        finally:
+            window = clock._live_notification_window()
+            if window is not None:
+                window.destroy()
+
     def test_todo_remind_checkbutton_toggles_setting(self):
         clock = self.clock
         menu = clock.context_menu.todo_menu
@@ -295,12 +309,13 @@ class TestContextMenuIntegration(unittest.TestCase):
         themes = clock.config['themes']
         original = clock.config['appearance']['theme']
         other = next(key for key in themes if key != original)
-        clock._on_open_todo_window()
+        menu = clock.context_menu.todo_menu
+        menu.invoke("開啟待辦事項…")
         clock.root.update()
         window = clock._live_todo_window()
         try:
             self.assertIsNotNone(window)
-            clock._on_open_todo_window()
+            clock._on_todo_link_click(SimpleNamespace())
             clock.root.update()
             self.assertIs(clock._live_todo_window(), window)
 

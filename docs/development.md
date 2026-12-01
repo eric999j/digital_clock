@@ -20,7 +20,7 @@ python -m ruff check .
 - `ui/main_window.py`：Tkinter 組裝 façade、Observer 事件入口、主要互動與設定命令。
 - `ui/clock_renderer.py`：Canvas 時鐘文字、動畫、字元快取與圓角背景。
 - `ui/info_band_presenter.py`：番茄鐘、倒數、待辦、多時區資訊列的組合與繪製。
-- `ui/window_controller.py`：功能視窗建立與單例帶回。
+- `ui/window_controller.py`：供選單與資訊列直接呼叫，負責建立功能視窗與帶回既有單例；開窗不發送 Observer 事件。
 - `ui/event_router.py`：事件名稱至 `DigitalClock` handler 的集中映射。
 
 ### Core 與 Service 層

@@ -40,7 +40,7 @@ class ContextMenu(Menu):
 
         # 整點啟動（網頁／程式）
         self.hourly_web_menu = Menu(self, tearoff=0)
-        self.hourly_web_menu.add_command(label="設定", command=self.logic.open_hourly_web_window)
+        self.hourly_web_menu.add_command(label="設定", command=self.ui.window_controller.open_hourly)
         pause_label = "啟動" if self.logic.is_hourly_web_paused() else "暫停"
         self.hourly_web_menu.add_command(label=pause_label, command=self.logic.toggle_hourly_web_pause)
         self.add_cascade(label="整點啟動", menu=self.hourly_web_menu)
@@ -48,7 +48,7 @@ class ContextMenu(Menu):
 
         # 待辦事項（整點啟動與效率提升之間）
         self.todo_menu = Menu(self, tearoff=0)
-        self.todo_menu.add_command(label="開啟待辦事項…", command=self.logic.open_todo_window)
+        self.todo_menu.add_command(label="開啟待辦事項…", command=self.ui.window_controller.open_todo)
         self.todo_remind_var = BooleanVar(master=self, value=self.logic.is_todo_remind_enabled())
         self.todo_menu.add_checkbutton(
             label="整點提醒到期待辦", variable=self.todo_remind_var, command=self.logic.toggle_todo_remind,
@@ -57,7 +57,7 @@ class ContextMenu(Menu):
         self.add_separator()
 
         # 通知中心（標籤顯示未讀數，開啟選單時刷新）
-        self.add_command(label="通知中心…", command=self.logic.open_notification_center)
+        self.add_command(label="通知中心…", command=self.ui.window_controller.open_notification_center)
         notification_settings = self.logic.get_notification_settings()
         notification_menu = Menu(self, tearoff=0)
         self.notification_queue_var = BooleanVar(

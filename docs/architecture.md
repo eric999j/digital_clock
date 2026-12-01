@@ -232,12 +232,13 @@ Core 層負責跨功能協調，但不負責繪製 Tkinter 視窗。
 
 ```python
 logic.start_countdown(...)
-logic.open_todo_window()
 logic.toggle_timezone(...)
 logic.update_calendar_sync_settings(...)
 ```
 
 Facade 的責任是轉交給正確 Service，不重新實作功能規則。
+
+單純開窗由 UI 直接呼叫 `WindowController`，不經 Facade 或 Observer；視窗內的儲存、開始倒數等操作仍交給對應功能服務。
 
 這讓未來可以替換內部 Service，而不必一次修改全部 UI 呼叫點。
 

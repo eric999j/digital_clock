@@ -6,9 +6,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core import typed_events
-from core.clock_logic import ClockLogic
 from core.events import Events
-from core.typed_events import OpenNotificationCenter, PomodoroTick, TypedEvent
+from core.typed_events import PomodoroTick, TypedEvent
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 from services.config_writer import ConfigWriter
@@ -24,17 +23,6 @@ class TestPublicEventContracts(unittest.TestCase):
         self.assertIsInstance(event, TypedEvent)
         self.assertEqual(event.name, Events.POMODORO_TICK)
         self.assertEqual(event.args, ("FOCUS", 30))
-
-    def test_open_notification_center_publishes_typed_request(self) -> None:
-        logic = ClockLogic.__new__(ClockLogic)
-        logic._observers = []
-        observer = MagicMock()
-        logic.add_observer(observer)
-
-        logic.open_notification_center()
-
-        observer.update.assert_called_once()
-        self.assertIsInstance(observer.update.call_args.args[0], OpenNotificationCenter)
 
     def test_ui_event_router_maps_public_event_name(self) -> None:
         handler = MagicMock()

@@ -257,50 +257,6 @@ class CalendarEventEnded(TypedEvent):
 
 
 @dataclass(frozen=True)
-class OpenReminderWindow(TypedEvent):
-    """要求 UI 開啟提醒設定視窗。"""
-
-    reminder: dict[str, Any] | None = None
-    name: ClassVar[str] = Events.OPEN_REMINDER_WINDOW
-
-
-@dataclass(frozen=True)
-class OpenHourlyWebWindow(TypedEvent):
-    """要求 UI 開啟整點啟動設定視窗。"""
-
-    name: ClassVar[str] = Events.OPEN_HOURLY_WEB_WINDOW
-
-
-@dataclass(frozen=True)
-class OpenVacationScheduleWindow(TypedEvent):
-    """要求 UI 開啟勿擾排程視窗。"""
-
-    schedule: dict[str, Any] | None = None
-    name: ClassVar[str] = Events.OPEN_VACATION_SCHEDULE_WINDOW
-
-
-@dataclass(frozen=True)
-class OpenCountdownWindow(TypedEvent):
-    """要求 UI 開啟倒數視窗。"""
-
-    name: ClassVar[str] = Events.OPEN_COUNTDOWN_WINDOW
-
-
-@dataclass(frozen=True)
-class OpenCalendarSyncWindow(TypedEvent):
-    """要求 UI 開啟行事曆同步設定視窗。"""
-
-    name: ClassVar[str] = Events.OPEN_CALENDAR_SYNC_WINDOW
-
-
-@dataclass(frozen=True)
-class OpenTodoWindow(TypedEvent):
-    """要求 UI 開啟待辦視窗。"""
-
-    name: ClassVar[str] = Events.OPEN_TODO_WINDOW
-
-
-@dataclass(frozen=True)
 class ScreenshotTriggered(TypedEvent):
     """使用者觸發截圖快捷鍵。"""
 
@@ -337,10 +293,3 @@ class NotificationsReleased(TypedEvent):
 
     summaries: list[dict[str, Any]]
     name: ClassVar[str] = Events.NOTIFICATIONS_RELEASED
-
-
-@dataclass(frozen=True)
-class OpenNotificationCenter(TypedEvent):
-    """要求 UI 開啟通知中心。"""
-
-    name: ClassVar[str] = Events.OPEN_NOTIFICATION_CENTER

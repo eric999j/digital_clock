@@ -42,7 +42,7 @@ class DigitalClock(FeatureEventController, Observer):
         self.logic = ClockLogic(self, config_manager)
         self.logic.add_observer(self)  # 註冊為 observer
         self.config = self.logic.get_config()
-        self._window_controller = WindowController(self)
+        self.window_controller = WindowController(self)
 
         # 從配置中讀取常數
         app_conf = self.config['appearance']
@@ -1186,7 +1186,7 @@ class DigitalClock(FeatureEventController, Observer):
 
     def _on_todo_link_click(self, event: tk.Event) -> None:
         """單擊「待辦 N 項」資訊列時開啟待辦視窗。"""
-        self.logic.open_todo_window()
+        self.window_controller.open_todo()
 
     def _set_display_text_direct(self, text: str) -> None:
         """
