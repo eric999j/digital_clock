@@ -271,8 +271,8 @@ class TestContextMenuIntegration(unittest.TestCase):
         try:
             with patch.object(clock.logic, "notify_observers") as notify:
                 menu.invoke(self._labels(menu).index("通知中心…"))
+                clock.root.update()
                 notify.assert_not_called()
-            clock.root.update()
             self.assertIsNotNone(clock._live_notification_window())
         finally:
             window = clock._live_notification_window()
