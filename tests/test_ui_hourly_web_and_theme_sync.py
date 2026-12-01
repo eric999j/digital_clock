@@ -2,6 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from core.typed_events import HourlyWebUpdated
+from ui.feature_event_controller import FeatureEventController
 from ui.hourly_web_window import HourlyWebWindow
 from ui.main_window import DigitalClock
 
@@ -23,8 +25,10 @@ class TestHourlyWebUpdatedThemeSync(unittest.TestCase):
             'vacation_schedules': [{'start': '2026-09-02', 'end': '2026-09-02'}],
         }
         ui._show_themed_info = MagicMock()
+        ui.event_controller = FeatureEventController(ui)
+        ui._setup_event_handlers()
 
-        ui._on_hourly_web_updated()
+        ui.update(HourlyWebUpdated())
 
         self.assertEqual(ui.config['appearance']['theme'], 'caramel')
         self.assertEqual(len(ui.config['hourly_web_reminder']['url_rules']), 1)

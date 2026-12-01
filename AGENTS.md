@@ -75,7 +75,7 @@ Python 3.13 + `pynput`（Windows 另需 `tzdata`，供多時區使用）；`tkin
 |---|---|
 | `services/pause_manager.py` | 以來源集合管理 reminder/hourly_web/vacation 暫停狀態，勿在 service 直接讀寫 paused 欄位。勿擾來源使用 `set_vacation_source()` 管理；手動結束僅由自動來源持有的勿擾時會釋放自動來源。番茄鐘停止回呼須以 `set_pomodoro_stop(callback)` 注入 |
 | `services/reminder_service.py` | 持有 `_last_weekly_minute_key`（週期提醒去重狀態）；呼叫 Strategy 時傳入並接收 tuple |
-| `services/pomodoro_service.py` | `__init__` 接收 `Callable[[], dict]` getter，每次 `start_focus/break` 才讀取最新設定 |
+| `services/pomodoro_service.py` | `__init__` 接收 `Callable[[], dict]` getter 與 `notify_callback`，每次 `start_focus/break` 讀取最新設定並直接發送 `TypedEvent` |
 | `ui/popup_utils.py` | 提供非阻塞提醒彈窗，**支援 Markdown 行內語法渲染**（粗體、斜體、code、連結、URL）。**禁止直接使用 `tkinter.messagebox`**——所有確認、錯誤、通知彈窗均須呼叫此模組函數，確保主題配色一致 |
 | `ui/menus/` | `context_menu.py`、`reminder_menu.py`、`vacation_menu.py`，右鍵選單子元件 |
 | `services/todo_service.py` | 待辦任務樹與復原/重做。**所有變更必須經 `core/todo_commands.py` 的 `TodoCommand`**（即 `add_task/update_task/delete_tasks/toggle_done/move_task/remove_link/import_file`），禁止直接改 `tasks` 樹；每次變更同步寫檔並發 `Events.TODO_UPDATED`（參數為未完成數）。`move_task` 僅接受語意位置（`POSITION_*`），座標轉換屬於 UI |

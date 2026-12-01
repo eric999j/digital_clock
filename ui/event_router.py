@@ -1,44 +1,82 @@
 """數位時鐘 UI 事件路由。"""
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING
 
-from core.events import Events
+from core.typed_events import (
+    CalendarEventEnded,
+    CalendarEventStarted,
+    CalendarEventUpcoming,
+    CountdownCancelled,
+    CountdownFinished,
+    CountdownPauseToggled,
+    CountdownStarted,
+    CountdownTick,
+    HourlyWebPauseToggled,
+    HourlyWebUpdated,
+    NotificationsChanged,
+    NotificationsReleased,
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
+    PomodoroPhaseCompleted,
+    PomodoroTick,
+    ReminderAdded,
+    ReminderDeleted,
+    ReminderDue,
+    ReminderPauseToggled,
+    ReminderSnoozed,
+    ReminderUpdated,
+    ScreenshotTriggered,
+    TimezonesUpdated,
+    TodoDue,
+    TodoRemindToggled,
+    TodoUpdated,
+    TypedEvent,
+    VacationScheduleAdded,
+    VacationScheduleDeleted,
+    VacationScheduleUpdated,
+    VacationToggled,
+)
 
-EventHandler = Callable[..., None]
+if TYPE_CHECKING:
+    from ui.feature_event_controller import FeatureEventController
+
+EventHandler = Callable[[TypedEvent], None]
 
 
-def build_event_handlers(ui: Any) -> dict[str, EventHandler]:
-    """建立型別化事件名稱與 UI handler 的路由表。"""
+def build_event_handlers(
+    controller: "FeatureEventController",
+) -> dict[type[TypedEvent], EventHandler]:
+    """建立具體 TypedEvent 類別與 UI 事件處理器的路由表。"""
     return {
-        Events.POMODORO_PHASE_CHANGE: ui._on_pomodoro_phase_change,
-        Events.POMODORO_TICK: ui._on_pomodoro_tick,
-        Events.POMODORO_PHASE_COMPLETE: ui._on_pomodoro_phase_complete,
-        Events.POMODORO_PAUSE_TOGGLED: ui._on_pomodoro_pause_toggled,
-        Events.REMINDER_DUE: ui._on_reminder_due,
-        Events.REMINDER_SNOOZED: ui._on_reminder_snoozed,
-        Events.COUNTDOWN_STARTED: ui._on_countdown_changed,
-        Events.COUNTDOWN_TICK: ui._on_countdown_changed,
-        Events.COUNTDOWN_PAUSE_TOGGLED: ui._on_countdown_changed,
-        Events.COUNTDOWN_CANCELLED: ui._on_countdown_changed,
-        Events.COUNTDOWN_FINISHED: ui._on_countdown_finished,
-        Events.TIMEZONES_UPDATED: ui._on_timezones_updated,
-        Events.REMINDER_ADDED: ui._on_reminder_added,
-        Events.REMINDER_UPDATED: ui._on_reminder_updated,
-        Events.REMINDER_DELETED: ui._on_reminder_deleted,
-        Events.HOURLY_WEB_UPDATED: ui._on_hourly_web_updated,
-        Events.HOURLY_WEB_PAUSE_TOGGLED: ui._on_hourly_web_pause_toggled,
-        Events.REMINDER_PAUSE_TOGGLED: ui._on_reminder_pause_toggled,
-        Events.VACATION_TOGGLED: ui._on_vacation_toggled,
-        Events.VACATION_SCHEDULE_ADDED: ui._on_vacation_schedule_added,
-        Events.VACATION_SCHEDULE_DELETED: ui._on_vacation_schedule_deleted,
-        Events.VACATION_SCHEDULE_UPDATED: ui._on_vacation_schedule_updated,
-        Events.NOTIFICATIONS_CHANGED: ui._on_notifications_changed,
-        Events.NOTIFICATIONS_RELEASED: ui._on_notifications_released,
-        Events.TODO_UPDATED: ui._on_todo_updated,
-        Events.TODO_DUE: ui._on_todo_due,
-        Events.TODO_REMIND_TOGGLED: ui._on_todo_remind_toggled,
-        Events.CALENDAR_EVENT_UPCOMING: ui._on_calendar_event_upcoming,
-        Events.CALENDAR_EVENT_STARTED: ui._on_calendar_event_started,
-        Events.CALENDAR_EVENT_ENDED: ui._on_calendar_event_ended,
-        Events.SCREENSHOT_TRIGGERED: ui._on_screenshot_triggered,
+        PomodoroPhaseChanged: controller.on_pomodoro_phase_change,
+        PomodoroTick: controller.on_pomodoro_tick,
+        PomodoroPhaseCompleted: controller.on_pomodoro_phase_complete,
+        PomodoroPauseToggled: controller.on_pomodoro_pause_toggled,
+        ReminderDue: controller.on_reminder_due,
+        ReminderSnoozed: controller.on_reminder_snoozed,
+        CountdownStarted: controller.on_countdown_changed,
+        CountdownTick: controller.on_countdown_changed,
+        CountdownPauseToggled: controller.on_countdown_changed,
+        CountdownCancelled: controller.on_countdown_changed,
+        CountdownFinished: controller.on_countdown_finished,
+        TimezonesUpdated: controller.on_timezones_updated,
+        ReminderAdded: controller.on_reminder_added,
+        ReminderUpdated: controller.on_reminder_updated,
+        ReminderDeleted: controller.on_reminder_deleted,
+        HourlyWebUpdated: controller.on_hourly_web_updated,
+        HourlyWebPauseToggled: controller.on_hourly_web_pause_toggled,
+        ReminderPauseToggled: controller.on_reminder_pause_toggled,
+        VacationToggled: controller.on_vacation_toggled,
+        VacationScheduleAdded: controller.on_vacation_schedule_added,
+        VacationScheduleDeleted: controller.on_vacation_schedule_deleted,
+        VacationScheduleUpdated: controller.on_vacation_schedule_updated,
+        NotificationsChanged: controller.on_notifications_changed,
+        NotificationsReleased: controller.on_notifications_released,
+        TodoUpdated: controller.on_todo_updated,
+        TodoDue: controller.on_todo_due,
+        TodoRemindToggled: controller.on_todo_remind_toggled,
+        CalendarEventUpcoming: controller.on_calendar_event_upcoming,
+        CalendarEventStarted: controller.on_calendar_event_started,
+        CalendarEventEnded: controller.on_calendar_event_ended,
+        ScreenshotTriggered: controller.on_screenshot_triggered,
     }

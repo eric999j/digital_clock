@@ -1,39 +1,112 @@
-"""DigitalClock 功能事件與視窗協調控制器。"""
+"""DigitalClock 功能事件協調控制器。"""
 import logging
 import tkinter as tk
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.typed_events import (
+    CalendarEventEnded,
     CalendarEventStarted,
     CalendarEventUpcoming,
     CountdownFinished,
+    HourlyWebPauseToggled,
+    HourlyWebUpdated,
+    NotificationsChanged,
+    NotificationsReleased,
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
     PomodoroPhaseCompleted,
+    PomodoroTick,
+    ReminderAdded,
+    ReminderDeleted,
     ReminderDue,
+    ReminderPauseToggled,
+    ReminderSnoozed,
+    ReminderUpdated,
+    ScreenshotTriggered,
+    TimezonesUpdated,
     TodoDue,
+    TodoRemindToggled,
+    TodoUpdated,
     TypedEvent,
+    VacationScheduleAdded,
+    VacationScheduleDeleted,
+    VacationScheduleUpdated,
+    VacationToggled,
 )
 from core.url_validator import is_safe_url
 from services.countdown_service import CountdownService
 
+if TYPE_CHECKING:
+    from ui.main_window import DigitalClock
+
 logger = logging.getLogger(__name__)
 
 
+def format_todo_due_message(
+    items: list[dict[str, Any]],
+    limit: int = 15,
+) -> str:
+    """將到期待辦組成 Markdown 訊息。"""
+    plain = str.maketrans(
+        {
+            "*": "＊",
+            "_": "＿",
+            "`": "｀",
+            "[": "［",
+            "]": "］",
+        }
+    )
+
+    def line(item: dict[str, Any]) -> str:
+        text = str(item.get("text", "")).translate(plain)
+        if is_safe_url(item.get("link")):
+            text = f"[{text}]({item['link']})"
+        return f"- {text}（截止 {item.get('due_date', '')}）"
+
+    sections: list[str] = []
+    shown = 0
+    for status, title in (
+        ("overdue", "逾期"),
+        ("today", "今日到期"),
+    ):
+        group = [i for i in items if i.get("status") == status]
+        if not group:
+            continue
+        lines = [f"**{title}（{len(group)} 項）**"]
+        for item in group:
+            if shown >= limit:
+                break
+            lines.append(line(item))
+            shown += 1
+        sections.append("\n".join(lines))
+    if len(items) > shown:
+        sections.append(f"…還有 {len(items) - shown} 項，請到待辦視窗查看")
+    return "\n\n".join(sections)
+
+
 class FeatureEventController:
-    """處理功能服務送入 UI 的事件，保留 DigitalClock 既有方法介面。"""
+    """以組合方式處理功能服務送入 UI 的型別化事件。"""
 
-    def _on_pomodoro_phase_change(self, phase: str, *args) -> None:
-        self.update_pomodoro_display(phase, None)
+    def __init__(self, ui: "DigitalClock") -> None:
+        self.ui = ui
+        self._reminder_popups: list[tk.Toplevel] = []
+        self._reminder_menu_after_id: str | None = None
+        self._calendar_popup_after_id: str | None = None
+        self._calendar_popup: tk.Toplevel | None = None
 
-    def _on_pomodoro_tick(self, phase: str, remaining: int, *args) -> None:
-        self.update_pomodoro_display(phase, remaining)
+    def on_pomodoro_phase_change(self, event: PomodoroPhaseChanged) -> None:
+        self.ui.update_pomodoro_display(event.phase, None)
 
-    def _on_pomodoro_pause_toggled(self, is_paused: bool, *args) -> None:
-        self.update_pomodoro_display(self.logic.pomodoro.phase, None)
+    def on_pomodoro_tick(self, event: PomodoroTick) -> None:
+        self.ui.update_pomodoro_display(event.phase, event.remaining_seconds)
 
-    def _on_pomodoro_phase_complete(self, new_phase: str, *args) -> None:
+    def on_pomodoro_pause_toggled(self, event: PomodoroPauseToggled) -> None:
+        self.ui.update_pomodoro_display(self.ui.logic.pomodoro.phase, None)
+
+    def on_pomodoro_phase_complete(self, event: PomodoroPhaseCompleted) -> None:
         from ui.popup_utils import show_reminder_popup_window
 
-        if self._notification_should_defer(PomodoroPhaseCompleted(new_phase)):
+        if self._notification_should_defer(event):
             return
         phase_map = {
             "FOCUS": "專注",
@@ -41,11 +114,11 @@ class FeatureEventController:
             "LONG_BREAK": "長休息",
             "IDLE": "就緒",
         }
-        phase_text = phase_map.get(new_phase, new_phase)
-        theme = self._get_current_theme()
-        self.root.after_idle(
+        phase_text = phase_map.get(event.new_phase, event.new_phase)
+        theme = self.ui._get_current_theme()
+        self.ui.root.after_idle(
             lambda: show_reminder_popup_window(
-                self.root,
+                self.ui.root,
                 f"階段結束，進入 {phase_text}",
                 theme,
                 title="番茄鐘",
@@ -53,11 +126,12 @@ class FeatureEventController:
             )
         )
 
-    def _on_reminder_due(self, reminder: dict[str, Any], *args) -> None:
+    def on_reminder_due(self, event: ReminderDue) -> None:
         from ui.popup_utils import show_reminder_popup_window
 
-        self.config["reminders"] = self.logic.get_config().get("reminders", [])
-        if self._notification_should_defer(ReminderDue(reminder)):
+        reminder = event.reminder
+        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        if self._notification_should_defer(event):
             return
         display_text = (
             reminder.get("message")
@@ -65,14 +139,14 @@ class FeatureEventController:
             or "提醒時間到了"
         )
         reminder_title = reminder.get("title") or "提醒"
-        theme = self._get_current_theme()
+        theme = self.ui._get_current_theme()
         popup = show_reminder_popup_window(
-            self.root,
+            self.ui.root,
             display_text,
             theme,
             title=reminder_title,
-            snooze_minutes=self.logic.get_snooze_options(),
-            on_snooze=lambda minutes, r=reminder: self.logic.snooze_reminder(
+            snooze_minutes=self.ui.logic.get_snooze_options(),
+            on_snooze=lambda minutes, r=reminder: self.ui.logic.snooze_reminder(
                 r, minutes
             ),
         )
@@ -80,7 +154,7 @@ class FeatureEventController:
             self._reminder_popups.append(popup)
             popup.bind(
                 "<Destroy>",
-                lambda event, window=popup: self._forget_reminder_popup(window),
+                lambda e, window=popup: self._forget_reminder_popup(window),
                 add="+",
             )
             while len(self._reminder_popups) > 5:
@@ -93,37 +167,32 @@ class FeatureEventController:
         if popup in self._reminder_popups:
             self._reminder_popups.remove(popup)
 
-    def _on_reminder_snoozed(self, *args) -> None:
+    def on_reminder_snoozed(self, event: ReminderSnoozed) -> None:
         """稍後提醒後同步提醒清單並刷新選單。"""
-        self.config["reminders"] = self.logic.get_config().get("reminders", [])
+        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
         self._schedule_reminder_menu_update()
 
-    def _on_countdown_changed(self, *args) -> None:
+    def on_countdown_changed(self, event: TypedEvent) -> None:
         """倒數狀態變更時刷新資訊列。"""
-        self._refresh_info_lines()
+        self.ui._refresh_info_lines()
 
-    def _on_countdown_finished(
-        self,
-        label: str = "",
-        total_seconds: int = 0,
-        *args,
-    ) -> None:
+    def on_countdown_finished(self, event: CountdownFinished) -> None:
         """倒數結束後響鈴並顯示提醒。"""
         from ui.popup_utils import show_reminder_popup_window
 
-        self._refresh_info_lines()
-        if self._notification_should_defer(CountdownFinished(label, total_seconds)):
+        self.ui._refresh_info_lines()
+        if self._notification_should_defer(event):
             return
         try:
-            self.root.bell()
+            self.ui.root.bell()
         except tk.TclError:
             logger.debug("Bell is not available")
-        name = f"「{label}」" if label else ""
-        duration = CountdownService.format_remaining(total_seconds)
-        theme = self._get_current_theme()
-        self.root.after_idle(
+        name = f"「{event.label}」" if event.label else ""
+        duration = CountdownService.format_remaining(event.total_seconds)
+        theme = self.ui._get_current_theme()
+        self.ui.root.after_idle(
             lambda: show_reminder_popup_window(
-                self.root,
+                self.ui.root,
                 f"{name}倒數 {duration} 結束了",
                 theme,
                 title="倒數計時",
@@ -131,123 +200,98 @@ class FeatureEventController:
             )
         )
 
-    def _on_timezones_updated(self, *args) -> None:
+    def on_timezones_updated(self, event: TimezonesUpdated) -> None:
         """同步多時區設定並刷新資訊列。"""
-        self.config["timezones"] = self.logic.get_config().get("timezones", {})
-        self._refresh_info_lines()
+        self.ui.config["timezones"] = self.ui.logic.get_config().get("timezones", {})
+        self.ui._refresh_info_lines()
 
-    def _on_screenshot_triggered(self, *args: Any) -> None:
+    def on_screenshot_triggered(self, event: ScreenshotTriggered) -> None:
         """截圖時暫時隱藏時鐘。"""
-        if self.logic.is_hidden:
+        if self.ui.logic.is_hidden:
             return
 
-        self.logic.is_hidden = True
-        self.root.withdraw()
-        hide_duration = self.config.get("system", {}).get(
+        self.ui.logic.is_hidden = True
+        self.ui.root.withdraw()
+        hide_duration = self.ui.config.get("system", {}).get(
             "hide_duration_ms", 2000
         )
         try:
             duration_ms = max(100, int(hide_duration))
         except (TypeError, ValueError):
             duration_ms = 2000
-        self.root.after(duration_ms, self._restore_after_screenshot)
+        self.ui.root.after(duration_ms, self._restore_after_screenshot)
 
     def _restore_after_screenshot(self) -> None:
         """恢復截圖前隱藏的時鐘。"""
         try:
-            self.root.deiconify()
-            self.root.attributes("-topmost", True)
-            self.logic.is_hidden = False
+            self.ui.root.deiconify()
+            self.ui.root.attributes("-topmost", True)
+            self.ui.logic.is_hidden = False
         except tk.TclError:
             logger.debug(
                 "Clock window was already destroyed before screenshot restore"
             )
 
-    def _get_current_theme(self) -> dict[str, str] | None:
-        """取得目前套用的主題配色字典。"""
-        return self.config["themes"].get(
-            self.config["appearance"]["theme"]
-        )
-
-    def _show_themed_info(self, message: str) -> None:
-        """以目前主題顯示非阻塞通知。"""
-        from ui.popup_utils import show_reminder_popup_window
-
-        theme = self._get_current_theme()
-        self.root.after_idle(
-            lambda: show_reminder_popup_window(
-                self.root, message, theme, title="成功", ok_text="確定"
-            )
-        )
-
-    def _on_reminder_added(self, *args) -> None:
-        self.config["reminders"] = self.logic.get_config().get("reminders", [])
-        self._show_themed_info("提醒已設定成功！")
+    def on_reminder_added(self, event: ReminderAdded) -> None:
+        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        self.ui._show_themed_info("提醒已設定成功！")
         self._schedule_reminder_menu_update()
 
-    def _on_reminder_updated(self, *args) -> None:
-        self.config["reminders"] = self.logic.get_config().get("reminders", [])
-        self._show_themed_info("提醒已更新！")
+    def on_reminder_updated(self, event: ReminderUpdated) -> None:
+        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        self.ui._show_themed_info("提醒已更新！")
         self._schedule_reminder_menu_update()
 
-    def _on_reminder_deleted(self, *args) -> None:
-        self.config["reminders"] = self.logic.get_config().get("reminders", [])
-        self._show_themed_info("提醒已刪除。")
+    def on_reminder_deleted(self, event: ReminderDeleted) -> None:
+        self.ui.config["reminders"] = self.ui.logic.get_config().get("reminders", [])
+        self.ui._show_themed_info("提醒已刪除。")
         self._schedule_reminder_menu_update()
 
     def _schedule_reminder_menu_update(self) -> None:
         """稍後合併重建提醒選單，避免儲存 callback 被 Tk 選單操作阻塞。"""
-        if getattr(self, "_reminder_menu_after_id", None) is not None:
+        if self._reminder_menu_after_id is not None:
             return
 
         def refresh() -> None:
             self._reminder_menu_after_id = None
-            self._update_reminder_menu()
+            self.ui._update_reminder_menu()
 
         try:
-            self._reminder_menu_after_id = self.root.after(50, refresh)
+            self._reminder_menu_after_id = self.ui.root.after(50, refresh)
         except tk.TclError:
             self._reminder_menu_after_id = None
             logger.debug("Clock window closed before reminder menu refresh")
 
-    def _on_hourly_web_updated(self, *args) -> None:
-        fresh = self.logic.get_config()
-        self.config["hourly_web_reminder"] = fresh.get(
+    def on_hourly_web_updated(self, event: HourlyWebUpdated) -> None:
+        fresh = self.ui.logic.get_config()
+        self.ui.config["hourly_web_reminder"] = fresh.get(
             "hourly_web_reminder", {}
         )
-        self.config["reminders"] = fresh.get("reminders", [])
-        self.config["vacation_schedules"] = fresh.get(
+        self.ui.config["reminders"] = fresh.get("reminders", [])
+        self.ui.config["vacation_schedules"] = fresh.get(
             "vacation_schedules", []
         )
-        self._show_themed_info("整點啟動設定已更新！")
+        self.ui._show_themed_info("整點啟動設定已更新！")
 
-    def _on_hourly_web_pause_toggled(
-        self,
-        is_paused: bool,
-        *args,
-    ) -> None:
+    def on_hourly_web_pause_toggled(self, event: HourlyWebPauseToggled) -> None:
         self._sync_pause_config()
-        label = "啟動" if is_paused else "暫停"
+        label = "啟動" if event.is_paused else "暫停"
         try:
-            self.hourly_web_menu.entryconfigure(1, label=label)
+            self.ui.hourly_web_menu.entryconfigure(1, label=label)
         except Exception as e:
             logger.warning("Error updating hourly web menu: %s", e)
 
-    def _on_reminder_pause_toggled(
-        self,
-        is_paused: bool,
-        *args,
-    ) -> None:
+    def on_reminder_pause_toggled(self, event: ReminderPauseToggled) -> None:
         self._sync_pause_config()
-        label = "啟動" if is_paused else "暫停"
+        label = "啟動" if event.is_paused else "暫停"
         try:
-            self.reminder_menu.entryconfigure(1, label=label)
+            self.ui.reminder_menu.entryconfigure(1, label=label)
         except Exception as e:
             logger.warning("Error updating reminder menu: %s", e)
 
     def _sync_pause_config(self) -> None:
         """同步服務直接儲存的暫停狀態。"""
-        fresh = self.logic.get_config()
+        fresh = self.ui.logic.get_config()
         for key in (
             "pause_sources",
             "vacation_sources",
@@ -257,19 +301,15 @@ class FeatureEventController:
             "vacation_previous_state",
         ):
             if key in fresh:
-                self.config[key] = fresh[key]
+                self.ui.config[key] = fresh[key]
             else:
-                self.config.pop(key, None)
-        self.config["hourly_web_reminder"] = fresh.get(
+                self.ui.config.pop(key, None)
+        self.ui.config["hourly_web_reminder"] = fresh.get(
             "hourly_web_reminder", {}
         )
 
-    def _on_vacation_toggled(
-        self,
-        is_vacation: bool,
-        *args,
-    ) -> None:
-        fresh = self.logic.get_config()
+    def on_vacation_toggled(self, event: VacationToggled) -> None:
+        fresh = self.ui.logic.get_config()
         for key in (
             "on_vacation",
             "on_vacation_source",
@@ -278,60 +318,33 @@ class FeatureEventController:
             "hourly_web_reminder",
         ):
             if key in fresh:
-                self.config[key] = fresh[key]
+                self.ui.config[key] = fresh[key]
             else:
-                self.config.pop(key, None)
-        self._update_vacation_menu()
+                self.ui.config.pop(key, None)
+        self.ui._update_vacation_menu()
 
-    def _on_vacation_schedule_added(self, *args) -> None:
-        self._show_themed_info("勿擾排程已新增！")
-        self._update_vacation_menu()
+    def on_vacation_schedule_added(self, event: VacationScheduleAdded) -> None:
+        self.ui._show_themed_info("勿擾排程已新增！")
+        self.ui._update_vacation_menu()
 
-    def _on_vacation_schedule_deleted(self, *args) -> None:
-        self._show_themed_info("勿擾排程已刪除。")
-        self._update_vacation_menu()
+    def on_vacation_schedule_deleted(self, event: VacationScheduleDeleted) -> None:
+        self.ui._show_themed_info("勿擾排程已刪除。")
+        self.ui._update_vacation_menu()
 
-    def _on_vacation_schedule_updated(self, *args) -> None:
-        self._update_vacation_menu()
+    def on_vacation_schedule_updated(self, event: VacationScheduleUpdated) -> None:
+        self.ui._update_vacation_menu()
 
-    def _live_todo_window(self) -> tk.Toplevel | None:
-        """回傳仍存在的待辦視窗，否則 None。"""
-        window = getattr(self, "_todo_window", None)
-        try:
-            return (
-                window
-                if window is not None and window.winfo_exists()
-                else None
-            )
-        except tk.TclError:
-            return None
-
-    def _live_notification_window(self) -> tk.Toplevel | None:
-        """回傳仍存在的通知中心視窗，否則 None。"""
-        window = getattr(self, "_notification_window", None)
-        try:
-            return (
-                window
-                if window is not None and window.winfo_exists()
-                else None
-            )
-        except tk.TclError:
-            return None
-
-    def _on_notifications_changed(self, *args) -> None:
+    def on_notifications_changed(self, event: NotificationsChanged) -> None:
         """通知清單變動時同步開啟中的視窗。"""
-        window = self._live_notification_window()
+        window = self.ui._live_notification_window()
         if window is not None:
             window.refresh()
 
-    def _on_notifications_released(
-        self,
-        summaries: list[dict[str, Any]],
-        *args,
-    ) -> None:
+    def on_notifications_released(self, event: NotificationsReleased) -> None:
         """離開專注或會議後，以單一視窗顯示延後通知摘要。"""
         from ui.popup_utils import show_reminder_popup_window
 
+        summaries = event.summaries
         groups = [
             f"- {item.get('source_label', item.get('source', '通知'))} "
             f"{item.get('count', 0)} 則"
@@ -345,11 +358,11 @@ class FeatureEventController:
             f"已離開勿擾／專注狀態，共有 {total} 則延後通知：\n"
             + "\n".join(groups)
         )
-        self.root.after_idle(
+        self.ui.root.after_idle(
             lambda: show_reminder_popup_window(
-                self.root,
+                self.ui.root,
                 message,
-                self._get_current_theme(),
+                self.ui._get_current_theme(),
                 title="延後通知摘要",
                 ok_text="知道了",
             )
@@ -357,7 +370,7 @@ class FeatureEventController:
 
     def _notification_should_defer(self, event: TypedEvent) -> bool:
         """查詢通知中心是否已把此事件列入安靜狀態佇列。"""
-        center = getattr(self.logic, 'notification_center', None)
+        center = getattr(self.ui.logic, 'notification_center', None)
         should_defer = getattr(center, 'should_defer', None)
         return (
             should_defer(event) is True
@@ -365,163 +378,75 @@ class FeatureEventController:
             else False
         )
 
-    def _save_todo_window_geometry(self, size: str) -> None:
-        """待辦視窗關閉時記住視窗大小。"""
-        self.config["ui_behavior"]["todo_window_geometry"] = size
-        self._schedule_current_config_save()
-
-    def _on_todo_updated(
-        self,
-        pending: int | None = None,
-        *args,
-    ) -> None:
+    def on_todo_updated(self, event: TodoUpdated) -> None:
         """待辦變更後更新資訊列。"""
-        self._todo_pending = (
-            pending
-            if isinstance(pending, int)
-            else self.logic.todo_service.pending_count()
-        )
-        self._refresh_info_lines()
+        self.ui._todo_pending = event.pending_count
+        self.ui._refresh_info_lines()
 
-    def _on_todo_remind_toggled(self, enabled: bool, *args) -> None:
+    def on_todo_remind_toggled(self, event: TodoRemindToggled) -> None:
         """同步待辦提醒開關。"""
-        self.config.setdefault("todo", {})["remind_enabled"] = bool(enabled)
+        self.ui.config.setdefault("todo", {})["remind_enabled"] = bool(event.enabled)
 
-    def _on_todo_due(
-        self,
-        items: list[dict[str, Any]],
-        *args,
-    ) -> None:
+    def on_todo_due(self, event: TodoDue) -> None:
         """顯示今日到期與逾期待辦提醒。"""
         from ui.popup_utils import show_reminder_popup_window
 
-        if self._notification_should_defer(TodoDue(items)):
+        if self._notification_should_defer(event):
             return
         show_reminder_popup_window(
-            self.root,
-            self._format_todo_due_message(items),
-            self._get_current_theme(),
+            self.ui.root,
+            format_todo_due_message(event.items),
+            self.ui._get_current_theme(),
             title="待辦提醒",
             ok_text="確定",
-        )
-
-    @staticmethod
-    def _format_todo_due_message(
-        items: list[dict[str, Any]],
-        limit: int = 15,
-    ) -> str:
-        """將到期待辦組成 Markdown 訊息。"""
-        plain = str.maketrans(
-            {
-                "*": "＊",
-                "_": "＿",
-                "`": "｀",
-                "[": "［",
-                "]": "］",
-            }
-        )
-
-        def line(item: dict[str, Any]) -> str:
-            text = str(item.get("text", "")).translate(plain)
-            if is_safe_url(item.get("link")):
-                text = f"[{text}]({item['link']})"
-            return f"- {text}（截止 {item.get('due_date', '')}）"
-
-        sections: list[str] = []
-        shown = 0
-        for status, title in (
-            ("overdue", "逾期"),
-            ("today", "今日到期"),
-        ):
-            group = [i for i in items if i.get("status") == status]
-            if not group:
-                continue
-            lines = [f"**{title}（{len(group)} 項）**"]
-            for item in group:
-                if shown >= limit:
-                    break
-                lines.append(line(item))
-                shown += 1
-            sections.append("\n".join(lines))
-        if len(items) > shown:
-            sections.append(f"…還有 {len(items) - shown} 項，請到待辦視窗查看")
-        return "\n\n".join(sections)
-
-    def _save_calendar_sync_settings(
-        self,
-        enabled: bool,
-        ics_url: str,
-        refresh_minutes: int,
-        lead_minutes: int,
-        show_in_meeting: bool = True,
-    ) -> None:
-        """儲存行事曆設定，並只同步該區塊。"""
-        self.logic.update_calendar_sync_settings(
-            enabled,
-            ics_url,
-            refresh_minutes,
-            lead_minutes,
-            show_in_meeting,
-        )
-        self.config["calendar_sync"] = self.logic.get_config().get(
-            "calendar_sync", {}
         )
 
     def _show_calendar_popup(self, message: str, title: str) -> None:
         from ui.popup_utils import show_reminder_popup_window
 
-        theme = self._get_current_theme()
+        theme = self.ui._get_current_theme()
 
         def show() -> None:
             self._calendar_popup_after_id = None
             self._calendar_popup = show_reminder_popup_window(
-                self.root, message, theme, title=title, ok_text="確定"
+                self.ui.root, message, theme, title=title, ok_text="確定"
             )
 
-        self._calendar_popup_after_id = self.root.after_idle(show)
+        self._calendar_popup_after_id = self.ui.root.after_idle(show)
 
-    def _on_calendar_event_upcoming(
-        self,
-        summary: str = "",
-        minutes: int = 0,
-        *args,
-    ) -> None:
-        if self._notification_should_defer(CalendarEventUpcoming(summary, minutes)):
+    def on_calendar_event_upcoming(self, event: CalendarEventUpcoming) -> None:
+        if self._notification_should_defer(event):
             return
-        name = f"「{summary}」" if summary else "行事曆事件"
+        name = f"「{event.summary}」" if event.summary else "行事曆事件"
         self._show_calendar_popup(
-            f"{name}約 {minutes} 分鐘後開始，將自動進入勿擾模式",
+            f"{name}約 {event.minutes} 分鐘後開始，將自動進入勿擾模式",
             "行事曆預告",
         )
 
-    def _on_calendar_event_started(
-        self,
-        summary: str = "",
-        *args,
-    ) -> None:
+    def on_calendar_event_started(self, event: CalendarEventStarted) -> None:
         self._close_calendar_popup()
-        if not self.config.get("calendar_sync", {}).get(
+        if not self.ui.config.get("calendar_sync", {}).get(
             "show_in_meeting", True
         ):
             return
-        if self._notification_should_defer(CalendarEventStarted(summary)):
+        if self._notification_should_defer(event):
             return
         self._show_calendar_popup("會議中...", "行事曆")
 
-    def _on_calendar_event_ended(self, *args) -> None:
+    def on_calendar_event_ended(self, event: CalendarEventEnded) -> None:
         self._close_calendar_popup()
 
     def _close_calendar_popup(self) -> None:
         """關閉仍存在的行事曆預告或會議視窗。"""
-        after_id = getattr(self, "_calendar_popup_after_id", None)
+        after_id = self._calendar_popup_after_id
         self._calendar_popup_after_id = None
         if after_id is not None:
             try:
-                self.root.after_cancel(after_id)
+                self.ui.root.after_cancel(after_id)
             except tk.TclError:
                 logger.debug("Calendar popup scheduling already completed")
 
-        popup = getattr(self, "_calendar_popup", None)
+        popup = self._calendar_popup
         self._calendar_popup = None
         try:
             if popup is not None and popup.winfo_exists():

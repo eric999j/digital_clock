@@ -34,8 +34,8 @@ flowchart TB
 
     subgraph UI["UI 層"]
         CLOCK["DigitalClock<br/>Tkinter 視窗 façade"]
-        ROUTER["EventRouter<br/>事件名稱 → 處理函式"]
-        EVENT["FeatureEventController<br/>處理提醒、番茄鐘、待辦等事件"]
+        ROUTER["EventRouter<br/>事件類別 → 處理函式"]
+        EVENT["FeatureEventController<br/>組合式處理提醒、番茄鐘、待辦等事件"]
         RENDER["ClockRenderer / InfoBandPresenter<br/>繪製時鐘與資訊列"]
         WINDOWS["WindowController / 功能視窗<br/>建立與帶回各設定視窗"]
     end
@@ -178,17 +178,15 @@ self.logic.start()
 
 #### `FeatureEventController`
 
-[`FeatureEventController`](../ui/feature_event_controller.py) 集中處理功能事件，例如：
+[`FeatureEventController`](../ui/feature_event_controller.py) 以組合方式集中處理功能事件，例如：
 
-- `_on_reminder_due`
-- `_on_pomodoro_tick`
-- `_on_todo_updated`
-- `_on_calendar_event_started`
-- `_on_screenshot_triggered`
+- `on_reminder_due`
+- `on_pomodoro_tick`
+- `on_todo_updated`
+- `on_calendar_event_started`
+- `on_screenshot_triggered`
 
-`DigitalClock` 繼承這個 controller，因此既有事件方法名稱仍維持相容。
-
-這次拆分的目的不是改變行為，而是讓 `DigitalClock` 不必繼續承擔所有 `_on_*` 方法。
+`DigitalClock` 在初始化時建立 `self.event_controller = FeatureEventController(self)`，將功能事件狀態（如提醒彈窗清單、行事曆彈窗排程）與視窗本體分離。
 
 #### Renderer 與 Presenter
 
@@ -383,13 +381,13 @@ notify("reminder_due", reminder)  # 不使用
 
 ```python
 {
-    Events.REMINDER_DUE: ui._on_reminder_due,
-    Events.TODO_UPDATED: ui._on_todo_updated,
-    Events.COUNTDOWN_FINISHED: ui._on_countdown_finished,
+    ReminderDue: controller.on_reminder_due,
+    TodoUpdated: controller.on_todo_updated,
+    CountdownFinished: controller.on_countdown_finished,
 }
 ```
 
-`DigitalClock.update()` 依 `event.name` 找出 handler，再以事件欄位呼叫既有 UI handler；Observer 之間則始終傳遞型別化事件物件。
+`DigitalClock.update()` 依 `type(event)` 找出對應 handler，並直接傳入原 `TypedEvent` 物件，不拆解位置參數也不重建事件。
 
 ---
 
@@ -428,7 +426,7 @@ ReminderService.check_reminders(...)
 ```text
 ClockLogic.notify_observers(...)
 → DigitalClock.update(...)
-→ EventRouter 找到 _on_reminder_due
+→ EventRouter 依 ReminderDue 找到 on_reminder_due
 → FeatureEventController 顯示提醒彈窗
 ```
 

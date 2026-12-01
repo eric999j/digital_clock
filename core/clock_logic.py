@@ -11,10 +11,6 @@ from core.check_coordinator import CheckCoordinator
 from core.clock_logic_facade import ClockLogicFacade
 from core.observer import Observer
 from core.typed_events import (
-    PomodoroPauseToggled,
-    PomodoroPhaseChanged,
-    PomodoroPhaseCompleted,
-    PomodoroTick,
     ScreenshotTriggered,
     TypedEvent,
 )
@@ -111,12 +107,7 @@ class ClockLogic(ClockLogicFacade):
 
         self.pomodoro = PomodoroService(
             lambda: self.config_manager.load_config(read_only=True).get('pomodoro', {}),
-            callbacks={
-                "on_phase_change": self._pomodoro_phase_change,
-                "on_tick": self._pomodoro_tick,
-                "on_complete": self._pomodoro_phase_complete,
-                "on_pause_toggle": self._pomodoro_pause_toggled,
-            }
+            self.notify_observers,
         )
         # P2: pomodoro.stop 儲存在 PauseManager 內，避免 VacationScheduleService 直接耗合 Pomodoro
         self.pause_manager.set_pomodoro_stop(self.pomodoro.stop)
@@ -351,18 +342,6 @@ class ClockLogic(ClockLogicFacade):
         flush = getattr(self.config_manager, 'flush_config_saves', None)
         if flush is not None:
             flush()
-
-    def _pomodoro_phase_change(self, phase: str) -> None:
-        self.notify_observers(PomodoroPhaseChanged(phase))
-
-    def _pomodoro_tick(self, phase: str, remaining_seconds: int) -> None:
-        self.notify_observers(PomodoroTick(phase, remaining_seconds))
-
-    def _pomodoro_phase_complete(self, phase: str) -> None:
-        self.notify_observers(PomodoroPhaseCompleted(phase))
-
-    def _pomodoro_pause_toggled(self, is_paused: bool) -> None:
-        self.notify_observers(PomodoroPauseToggled(is_paused))
 
     def _on_screenshot_triggered(self) -> None:
         """將截圖事件安全轉送到 Tk 主執行緒。"""

@@ -1,5 +1,12 @@
 import unittest
+from unittest.mock import MagicMock
 
+from core.typed_events import (
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
+    PomodoroPhaseCompleted,
+    PomodoroTick,
+)
 from services.pomodoro_service import PomodoroService
 
 
@@ -22,9 +29,16 @@ class TestPomodoroService(unittest.TestCase):
             "long_break": 15,
             "cycles_before_long_break": 4
         }
-        self.callbacks = {} # Mock callbacks if needed
+        self.notify = MagicMock()
         self.clock = FakeClock()
-        self.service = PomodoroService(lambda: self.config, self.callbacks, clock=self.clock)
+        self.service = PomodoroService(lambda: self.config, self.notify, clock=self.clock)
+
+    def _events_of_type(self, event_cls):
+        return [
+            call.args[0]
+            for call in self.notify.call_args_list
+            if isinstance(call.args[0], event_cls)
+        ]
 
     def test_initial_state(self):
         self.assertEqual(self.service.phase, "IDLE")
@@ -34,6 +48,7 @@ class TestPomodoroService(unittest.TestCase):
         self.service.start_focus()
         self.assertEqual(self.service.phase, "FOCUS")
         self.assertEqual(self.service.remaining_seconds, 25 * 60)
+        self.assertEqual(self._events_of_type(PomodoroPhaseChanged), [PomodoroPhaseChanged("FOCUS")])
 
     def test_tick(self):
         self.service.start_focus()
@@ -44,13 +59,12 @@ class TestPomodoroService(unittest.TestCase):
         self.assertEqual(self.service.remaining_seconds, initial_seconds - 1)
 
     def test_tick_does_not_emit_negative_remaining_seconds(self):
-        ticks = []
-        self.service.callbacks = {'on_tick': lambda phase, remaining: ticks.append(remaining)}
         self.service.start_focus()
         self.clock.advance(25 * 60 + 30)  # 超過截止時間
 
         self.service.tick()
 
+        ticks = [e.remaining_seconds for e in self._events_of_type(PomodoroTick)]
         self.assertEqual(ticks, [0])
         self.assertGreaterEqual(self.service.remaining_seconds, 0)
 
@@ -61,29 +75,25 @@ class TestPomodoroService(unittest.TestCase):
         self.assertEqual(self.service.remaining_seconds, 25 * 60 - 30)
 
     def test_long_suspend_advances_only_one_phase(self):
-        phases = []
-        self.service.callbacks = {'on_phase_change': phases.append}
         self.service.start_focus()
         self.clock.advance(3 * 3600)  # 睡眠後喚醒
         self.service.tick()
 
+        phases = [e.phase for e in self._events_of_type(PomodoroPhaseChanged)]
         self.assertEqual(phases, ["FOCUS", "SHORT_BREAK"])
         self.assertEqual(self.service.remaining_seconds, 5 * 60)
 
     def test_phase_completion_cycle(self):
-        completed = []
-        self.service.callbacks = {'on_complete': completed.append}
         self.service.start_focus()
         self.clock.advance(25 * 60)
         self.service.tick()
 
+        completed = [e.new_phase for e in self._events_of_type(PomodoroPhaseCompleted)]
         self.assertEqual(self.service.current_cycle, 1)
         self.assertEqual(self.service.phase, "SHORT_BREAK")
         self.assertEqual(completed, ["SHORT_BREAK"])
 
     def test_pause_freezes_remaining_and_resume_continues(self):
-        toggles = []
-        self.service.callbacks = {'on_pause_toggle': toggles.append}
         self.service.start_focus()
         self.clock.advance(60)
         self.service.pause()
@@ -97,16 +107,16 @@ class TestPomodoroService(unittest.TestCase):
         self.service.resume()
         self.clock.advance(30)
         self.assertEqual(self.service.remaining_seconds, 24 * 60 - 30)
+        toggles = [e.is_paused for e in self._events_of_type(PomodoroPauseToggled)]
         self.assertEqual(toggles, [True, False])
 
     def test_pause_does_nothing_when_idle_or_already_paused(self):
-        toggles = []
-        self.service.callbacks = {'on_pause_toggle': toggles.append}
         self.service.pause()
         self.service.resume()
         self.service.start_focus()
         self.service.pause()
         self.service.pause()
+        toggles = [e.is_paused for e in self._events_of_type(PomodoroPauseToggled)]
         self.assertEqual(toggles, [True])
 
     def test_stop_and_restart_clear_pause(self):

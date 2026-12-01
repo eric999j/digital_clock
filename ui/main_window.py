@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 LOG_CLEANUP_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 
-class DigitalClock(FeatureEventController, Observer):
+class DigitalClock(Observer):
     """管理時鐘的UI介面與使用者互動，並作為 ClockLogic 的 Observer。"""
 
     def __init__(self, config_manager: ConfigManager) -> None:
@@ -43,6 +43,7 @@ class DigitalClock(FeatureEventController, Observer):
         self.logic.add_observer(self)  # 註冊為 observer
         self.config = self.logic.get_config()
         self.window_controller = WindowController(self)
+        self.event_controller = FeatureEventController(self)
 
         # 從配置中讀取常數
         app_conf = self.config['appearance']
@@ -104,7 +105,6 @@ class DigitalClock(FeatureEventController, Observer):
         self._animation_active: bool = False  # 是否正在執行動畫
         self._char_animations: dict[int, dict[str, Any]] = {}  # 每個字元位置的動畫狀態
         self._background_item: int | None = None
-        self._reminder_popups: list[tk.Toplevel] = []
         self._todo_window: tk.Toplevel | None = None
         self._notification_window: tk.Toplevel | None = None
         self._todo_pending: int = self.logic.todo_service.pending_count()
@@ -164,7 +164,7 @@ class DigitalClock(FeatureEventController, Observer):
 
     def _setup_event_handlers(self) -> None:
         """設定事件處理映射。"""
-        self._event_handlers = build_event_handlers(self)
+        self._event_handlers = build_event_handlers(self.event_controller)
 
     def update(self, event: TypedEvent) -> None:
         """
@@ -174,9 +174,9 @@ class DigitalClock(FeatureEventController, Observer):
             event: 型別化事件物件
         """
         try:
-            handler = self._event_handlers.get(event.name)
+            handler = self._event_handlers.get(type(event))
             if handler:
-                handler(*event.args)
+                handler(event)
         except Exception as e:
             logger.error("Error handling event %s: %s", event.name, e)
 
@@ -705,6 +705,72 @@ class DigitalClock(FeatureEventController, Observer):
     def _schedule_current_config_save(self) -> None:
         """以目前記憶體設定排程儲存，保留連續調整的所有變更。"""
         self.logic.schedule_save(self.config)
+
+    def _get_current_theme(self) -> dict[str, str] | None:
+        """取得目前套用的主題配色字典。"""
+        return self.config["themes"].get(
+            self.config["appearance"]["theme"]
+        )
+
+    def _show_themed_info(self, message: str) -> None:
+        """以目前主題顯示非阻塞通知。"""
+        from ui.popup_utils import show_reminder_popup_window
+
+        theme = self._get_current_theme()
+        self.root.after_idle(
+            lambda: show_reminder_popup_window(
+                self.root, message, theme, title="成功", ok_text="確定"
+            )
+        )
+
+    def _live_todo_window(self) -> tk.Toplevel | None:
+        """回傳仍存在的待辦視窗，否則 None。"""
+        window = getattr(self, "_todo_window", None)
+        try:
+            return (
+                window
+                if window is not None and window.winfo_exists()
+                else None
+            )
+        except tk.TclError:
+            return None
+
+    def _live_notification_window(self) -> tk.Toplevel | None:
+        """回傳仍存在的通知中心視窗，否則 None。"""
+        window = getattr(self, "_notification_window", None)
+        try:
+            return (
+                window
+                if window is not None and window.winfo_exists()
+                else None
+            )
+        except tk.TclError:
+            return None
+
+    def _save_todo_window_geometry(self, size: str) -> None:
+        """待辦視窗關閉時記住視窗大小。"""
+        self.config["ui_behavior"]["todo_window_geometry"] = size
+        self._schedule_current_config_save()
+
+    def _save_calendar_sync_settings(
+        self,
+        enabled: bool,
+        ics_url: str,
+        refresh_minutes: int,
+        lead_minutes: int,
+        show_in_meeting: bool = True,
+    ) -> None:
+        """儲存行事曆設定，並只同步該區塊。"""
+        self.logic.update_calendar_sync_settings(
+            enabled,
+            ics_url,
+            refresh_minutes,
+            lead_minutes,
+            show_in_meeting,
+        )
+        self.config["calendar_sync"] = self.logic.get_config().get(
+            "calendar_sync", {}
+        )
 
     def _check_log_cleanup(self) -> None:
         """每日檢查日誌是否到達自動清理週期。"""

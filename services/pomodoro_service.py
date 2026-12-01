@@ -4,6 +4,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from core.typed_events import (
+    PomodoroPauseToggled,
+    PomodoroPhaseChanged,
+    PomodoroPhaseCompleted,
+    PomodoroTick,
+    TypedEvent,
+)
 from strategies.pomodoro_strategy import PomodoroStrategy
 
 
@@ -17,7 +24,7 @@ class PomodoroService:
     def __init__(
         self,
         config_getter: Callable[[], dict[str, Any]],
-        callbacks: dict[str, Callable] | None = None,
+        notify_callback: Callable[[TypedEvent], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         strategy: PomodoroStrategy | None = None,
     ) -> None:
@@ -26,12 +33,12 @@ class PomodoroService:
 
         Args:
             config_getter: 回傳最新番茄鐘設定的 callable，每次 start 時呼叫以取得最新值
-            callbacks: 回調函數字典
+            notify_callback: 型別化事件通知回調
             clock: 單調時鐘函數，測試時可注入假時鐘
             strategy: 番茄鐘階段切換策略
         """
         self._get_config = config_getter
-        self.callbacks = callbacks or {}
+        self.notify: Callable[[TypedEvent], None] = notify_callback or (lambda _event: None)
         self._clock = clock
         self.strategy = strategy or PomodoroStrategy()
         self._deadline: float = 0.0
@@ -64,7 +71,7 @@ class PomodoroService:
         if self.phase == "IDLE" or self.is_paused:
             return
         self._paused_remaining = max(0.0, self._deadline - self._clock())
-        self._emit("on_pause_toggle", True)
+        self.notify(PomodoroPauseToggled(True))
 
     def resume(self) -> None:
         """繼續番茄鐘；未暫停時不做事。"""
@@ -72,7 +79,7 @@ class PomodoroService:
             return
         self._deadline = self._clock() + self._paused_remaining
         self._paused_remaining = None
-        self._emit("on_pause_toggle", False)
+        self.notify(PomodoroPauseToggled(False))
 
     def toggle_pause(self) -> None:
         """在暫停與繼續之間切換。"""
@@ -86,7 +93,7 @@ class PomodoroService:
         cfg = self._get_config()
         self.phase = "FOCUS"
         self.remaining_seconds = cfg["focus_minutes"] * 60
-        self._emit("on_phase_change", self.phase)
+        self.notify(PomodoroPhaseChanged(self.phase))
 
     def start_break(self) -> None:
         """開始休息階段（短休息或長休息）。"""
@@ -97,7 +104,7 @@ class PomodoroService:
         else:
             self.phase = "SHORT_BREAK"
             self.remaining_seconds = cfg["short_break"] * 60
-        self._emit("on_phase_change", self.phase)
+        self.notify(PomodoroPhaseChanged(self.phase))
 
     def tick(self) -> None:
         """
@@ -110,7 +117,7 @@ class PomodoroService:
             return
 
         remaining = self.remaining_seconds
-        self._emit("on_tick", self.phase, remaining)
+        self.notify(PomodoroTick(self.phase, remaining))
 
         if remaining <= 0:
             self._complete_phase()
@@ -129,7 +136,7 @@ class PomodoroService:
             self.start_focus()
         else:
             self._start_phase(next_phase)
-        self._emit("on_complete", self.phase)
+        self.notify(PomodoroPhaseCompleted(self.phase))
 
     def _start_phase(self, phase: str) -> None:
         """依策略回傳的階段啟動休息計時。"""
@@ -140,21 +147,10 @@ class PomodoroService:
         else:
             self.phase = "SHORT_BREAK"
             self.remaining_seconds = cfg["short_break"] * 60
-        self._emit("on_phase_change", self.phase)
+        self.notify(PomodoroPhaseChanged(self.phase))
 
     def stop(self) -> None:
         """停止番茄鐘。"""
         self.phase = "IDLE"
         self.remaining_seconds = 0
-        self._emit("on_phase_change", self.phase)
-
-    def _emit(self, event: str, *args: Any) -> None:
-        """
-        觸發回調函數。
-
-        Args:
-            event: 事件名稱
-            *args: 位置參數
-        """
-        if event in self.callbacks:
-            self.callbacks[event](*args)
+        self.notify(PomodoroPhaseChanged(self.phase))

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 from core.todo_commands import POSITION_AFTER, POSITION_BEFORE, POSITION_INTO, POSITION_PROMOTE, POSITION_ROOT
 from services.todo_service import TodoService
-from ui.main_window import DigitalClock
+from ui.feature_event_controller import format_todo_due_message
 from ui.todo_edit_dialog import TodoEditDialog
 from ui.todo_window import TodoWindow, format_short_date
 
@@ -38,7 +38,7 @@ class TestFormatShortDate(unittest.TestCase):
 
 class TestTodoDueMessage(unittest.TestCase):
     def test_groups_by_status_and_sanitizes_markdown(self) -> None:
-        message = DigitalClock._format_todo_due_message([
+        message = format_todo_due_message([
             {'text': '*粗體*', 'status': 'overdue', 'due_date': '2026-11-01', 'link': 'https://example.com'},
             {'text': '今日', 'status': 'today', 'due_date': '2026-11-05', 'link': 'javascript:alert(1)'},
         ])
@@ -49,7 +49,7 @@ class TestTodoDueMessage(unittest.TestCase):
 
     def test_limit_adds_overflow_line(self) -> None:
         items = [{'text': str(i), 'status': 'today', 'due_date': '2026-11-05'} for i in range(5)]
-        message = DigitalClock._format_todo_due_message(items, limit=2)
+        message = format_todo_due_message(items, limit=2)
         self.assertIn("還有 3 項", message)
 
 

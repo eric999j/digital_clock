@@ -6,9 +6,22 @@ from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from core.clock_logic import ClockLogic
+from core.typed_events import (
+    CalendarEventStarted,
+    CountdownFinished,
+    NotificationsReleased,
+    ReminderAdded,
+    ReminderDue,
+    ReminderPauseToggled,
+    ReminderSnoozed,
+    ReminderUpdated,
+    TimezonesUpdated,
+    TodoRemindToggled,
+)
 from services.countdown_service import CountdownService
 from services.timezone_service import ZoneTime
 from ui import popup_utils
+from ui.feature_event_controller import FeatureEventController
 from ui.main_window import DigitalClock
 from ui.reminder_window import ReminderWindow
 
@@ -133,6 +146,8 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui.logic = MagicMock()
         ui.root = MagicMock()
         ui._info_lines = []
+        ui.event_controller = FeatureEventController(ui)
+        ui._setup_event_handlers()
         return ui
 
     def test_reminder_snoozed_syncs_only_reminders(self):
@@ -143,7 +158,7 @@ class TestMainWindowHandlers(unittest.TestCase):
         }
         ui._update_reminder_menu = MagicMock()
 
-        ui._on_reminder_snoozed({'title': 'snoozed'}, 10)
+        ui.update(ReminderSnoozed({'title': 'snoozed'}, 10))
 
         self.assertEqual(ui.config['reminders'], [{'title': 'snoozed'}])
         self.assertEqual(ui.config['appearance']['theme'], 'caramel')
@@ -159,8 +174,8 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui._show_themed_info = MagicMock()
         ui._update_reminder_menu = MagicMock()
 
-        ui._on_reminder_added()
-        ui._on_reminder_updated()
+        ui.update(ReminderAdded({'title': 'saved'}))
+        ui.update(ReminderUpdated({'title': 'saved'}))
 
         ui.root.after.assert_called_once()
         delay, callback = ui.root.after.call_args.args
@@ -173,11 +188,10 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui.config['reminders'] = [{'title': 'already due'}]
         ui.logic.get_config.return_value = {'reminders': []}
         ui.logic.get_snooze_options.return_value = (5, 10)
-        ui._reminder_popups = []
         ui._get_current_theme = MagicMock(return_value={'bg': '#000', 'fg': '#fff'})
 
         with patch('ui.popup_utils.show_reminder_popup_window', return_value=None):
-            ui._on_reminder_due({'title': 'already due', 'message': 'due', 'weekdays': []})
+            ui.update(ReminderDue({'title': 'already due', 'message': 'due', 'weekdays': []}))
 
         self.assertEqual(ui.config['reminders'], [])
 
@@ -195,7 +209,7 @@ class TestMainWindowHandlers(unittest.TestCase):
         }
         ui.reminder_menu = MagicMock()
 
-        ui._on_reminder_pause_toggled(True)
+        ui.update(ReminderPauseToggled(True))
 
         self.assertTrue(ui.config['reminder_paused'])
         self.assertEqual(ui.config['pause_sources']['reminder'], ['manual'])
@@ -203,7 +217,7 @@ class TestMainWindowHandlers(unittest.TestCase):
     def test_todo_remind_toggle_updates_stale_ui_config(self):
         ui = self._make_ui()
 
-        ui._on_todo_remind_toggled(False)
+        ui.update(TodoRemindToggled(False))
 
         self.assertFalse(ui.config['todo']['remind_enabled'])
 
@@ -213,26 +227,26 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui._get_current_theme = MagicMock(return_value={'bg': '#000', 'fg': '#fff'})
         upcoming_popup = MagicMock()
         upcoming_popup.winfo_exists.return_value = True
-        ui._calendar_popup = upcoming_popup
+        ui.event_controller._calendar_popup = upcoming_popup
 
         with patch("ui.popup_utils.show_reminder_popup_window") as show:
             meeting_popup = MagicMock()
             show.return_value = meeting_popup
-            ui._on_calendar_event_started("會議")
+            ui.update(CalendarEventStarted("會議"))
             (scheduled,), _ = ui.root.after_idle.call_args
             scheduled()
 
         upcoming_popup.destroy.assert_called_once()
-        self.assertIs(ui._calendar_popup, meeting_popup)
+        self.assertIs(ui.event_controller._calendar_popup, meeting_popup)
 
     def test_calendar_event_started_keeps_dnd_but_hides_meeting_popup(self):
         ui = self._make_ui()
         ui.config['calendar_sync'] = {'show_in_meeting': False}
         upcoming_popup = MagicMock()
         upcoming_popup.winfo_exists.return_value = True
-        ui._calendar_popup = upcoming_popup
+        ui.event_controller._calendar_popup = upcoming_popup
 
-        ui._on_calendar_event_started("會議")
+        ui.update(CalendarEventStarted("會議"))
 
         upcoming_popup.destroy.assert_called_once()
         ui.root.after_idle.assert_not_called()
@@ -240,12 +254,12 @@ class TestMainWindowHandlers(unittest.TestCase):
     def test_calendar_event_started_cancels_pending_upcoming_popup(self):
         ui = self._make_ui()
         ui.config['calendar_sync'] = {'show_in_meeting': False}
-        ui._calendar_popup_after_id = "upcoming-after"
+        ui.event_controller._calendar_popup_after_id = "upcoming-after"
 
-        ui._on_calendar_event_started("會議")
+        ui.update(CalendarEventStarted("會議"))
 
         ui.root.after_cancel.assert_called_once_with("upcoming-after")
-        self.assertIsNone(ui._calendar_popup_after_id)
+        self.assertIsNone(ui.event_controller._calendar_popup_after_id)
 
     def test_timezones_updated_syncs_only_timezones_and_refreshes(self):
         ui = self._make_ui()
@@ -255,7 +269,7 @@ class TestMainWindowHandlers(unittest.TestCase):
         }
         ui._refresh_info_lines = MagicMock()
 
-        ui._on_timezones_updated(['UTC'])
+        ui.update(TimezonesUpdated(['UTC']))
 
         self.assertEqual(ui.config['timezones'], {'selected': ['UTC']})
         self.assertEqual(ui.config['appearance']['theme'], 'caramel')
@@ -332,7 +346,7 @@ class TestMainWindowHandlers(unittest.TestCase):
 
         # 函式內才 import，因此需在呼叫前先替換
         with patch("ui.popup_utils.show_reminder_popup_window") as show:
-            ui._on_countdown_finished("泡麵", 300)
+            ui.update(CountdownFinished("泡麵", 300))
             (scheduled,), _ = ui.root.after_idle.call_args
             scheduled()
 
@@ -348,7 +362,7 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui.logic.notification_center.should_defer.return_value = True
 
         with patch("ui.popup_utils.show_reminder_popup_window") as show:
-            ui._on_countdown_finished("泡麵", 300)
+            ui.update(CountdownFinished("泡麵", 300))
 
         ui._refresh_info_lines.assert_called_once()
         ui.root.bell.assert_not_called()
@@ -359,10 +373,10 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui._get_current_theme = MagicMock(return_value={'bg': '#000', 'fg': '#fff'})
 
         with patch("ui.popup_utils.show_reminder_popup_window") as show:
-            ui._on_notifications_released([
+            ui.update(NotificationsReleased([
                 {'source_label': '提醒', 'count': 2},
                 {'source_label': '待辦', 'count': 1},
-            ])
+            ]))
             (scheduled,), _ = ui.root.after_idle.call_args
             scheduled()
 

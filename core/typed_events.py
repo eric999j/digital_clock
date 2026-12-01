@@ -1,7 +1,7 @@
 """型別化 Observer 事件契約。"""
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from core.events import Events
@@ -11,11 +11,6 @@ class TypedEvent:
     """所有 Observer 事件的基底；子類別以欄位定義強型別 payload。"""
 
     name: ClassVar[str]
-
-    @property
-    def args(self) -> tuple[Any, ...]:
-        """依宣告順序回傳 payload，供單一 UI handler 路由。"""
-        return tuple(getattr(self, field.name) for field in fields(self))
 
 
 @dataclass(frozen=True)

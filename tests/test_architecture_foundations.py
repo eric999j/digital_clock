@@ -17,22 +17,23 @@ from ui.event_router import build_event_handlers
 class TestPublicEventContracts(unittest.TestCase):
     """驗證事件型別、UI 路由與公開命令的行為契約。"""
 
-    def test_typed_event_exposes_name_and_ordered_payload(self) -> None:
+    def test_typed_event_exposes_name_and_fields(self) -> None:
         event = PomodoroTick("FOCUS", 30)
 
         self.assertIsInstance(event, TypedEvent)
         self.assertEqual(event.name, Events.POMODORO_TICK)
-        self.assertEqual(event.args, ("FOCUS", 30))
+        self.assertEqual((event.phase, event.remaining_seconds), ("FOCUS", 30))
 
-    def test_ui_event_router_maps_public_event_name(self) -> None:
+    def test_ui_event_router_maps_concrete_event_type(self) -> None:
         handler = MagicMock()
-        ui = MagicMock()
-        ui._on_pomodoro_tick = handler
-        routes = build_event_handlers(ui)
+        controller = MagicMock()
+        controller.on_pomodoro_tick = handler
+        routes = build_event_handlers(controller)
+        event = PomodoroTick("FOCUS", 30)
 
-        routes[Events.POMODORO_TICK]("FOCUS", 30)
+        routes[type(event)](event)
 
-        handler.assert_called_once_with("FOCUS", 30)
+        handler.assert_called_once_with(event)
 
     def test_every_public_event_has_typed_contract(self) -> None:
         event_names = {
