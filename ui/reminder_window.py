@@ -196,6 +196,7 @@ class ReminderWindow(tk.Toplevel):
             if selected_weekdays:
                 # 週期性提醒
                 reminder_time = f"{hour:02d}:{minute:02d}"
+                self.withdraw()
                 self.callback(
                     reminder_time,
                     message,
@@ -221,6 +222,7 @@ class ReminderWindow(tk.Toplevel):
                 if not is_editing_without_time_change and reminder_datetime <= datetime.now():
                     self._show_error("提醒時間必須是未來的時間。")
                     return
+                self.withdraw()
                 self.callback(
                     reminder_datetime,
                     message,
@@ -233,8 +235,12 @@ class ReminderWindow(tk.Toplevel):
             self.destroy()
 
         except ValueError as e:
+            if self.winfo_exists() and self.state() == 'withdrawn':
+                self.deiconify()
             self._show_error(f"請輸入有效的日期和時間：{e}")
         except Exception as e:
+            if self.winfo_exists() and self.state() == 'withdrawn':
+                self.deiconify()
             self._show_error(f"發生錯誤：{e}")
 
     def _load_reminder_data(self) -> None:

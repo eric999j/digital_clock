@@ -63,6 +63,41 @@ class TestReminderPopupSnooze(unittest.TestCase):
         self.addCleanup(popup.destroy)
         self.assertIsNone(self._find(popup, "Menubutton"))
 
+    def test_popup_stays_hidden_until_after_positioning(self):
+        states = []
+        self.root.deiconify()
+        self.root.update()
+        self.addCleanup(self.root.withdraw)
+
+        with patch(
+            "ui.popup_utils._position_popup",
+            side_effect=lambda popup, parent: states.append(popup.state()),
+        ):
+            popup = popup_utils.show_reminder_popup_window(self.root, "hello")
+        self.addCleanup(popup.destroy)
+
+        self.assertEqual(states, ["withdrawn"])
+        self.assertEqual(popup.state(), "normal")
+
+    def test_popup_is_transparent_until_first_paint_completes(self):
+        self.root.deiconify()
+        self.root.update()
+        self.addCleanup(self.root.withdraw)
+        seen_alpha = []
+        popup = tk.Toplevel(self.root)
+        popup.withdraw()
+        self.addCleanup(popup.destroy)
+
+        with patch.object(
+            popup,
+            "update",
+            side_effect=lambda: seen_alpha.append(popup.attributes("-alpha")),
+        ):
+            popup_utils._reveal_popup(popup)
+
+        self.assertEqual(float(seen_alpha[0]), 0.0)
+        self.assertEqual(float(popup.attributes("-alpha")), 1.0)
+
     def test_snooze_requires_both_options_and_callback(self):
         popup = popup_utils.show_reminder_popup_window(self.root, "hello", snooze_minutes=(5, 10))
         self.addCleanup(popup.destroy)
@@ -148,6 +183,22 @@ class TestMainWindowHandlers(unittest.TestCase):
         ui.event_controller = FeatureEventController(ui)
         ui._setup_event_handlers()
         return ui
+
+    def test_themed_info_is_shown_immediately_without_idle_delay(self):
+        ui = self._make_ui()
+        ui._get_current_theme = MagicMock(return_value={'bg': '#000', 'fg': '#fff'})
+
+        with patch("ui.popup_utils.show_reminder_popup_window") as show:
+            ui._show_themed_info("提醒已設定成功！")
+
+        show.assert_called_once_with(
+            ui.root,
+            "提醒已設定成功！",
+            {'bg': '#000', 'fg': '#fff'},
+            title="成功",
+            ok_text="確定",
+        )
+        ui.root.after_idle.assert_not_called()
 
     def test_reminder_snoozed_schedules_menu_refresh_without_touching_ui_config(self):
         ui = self._make_ui()

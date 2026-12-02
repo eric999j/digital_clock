@@ -717,10 +717,8 @@ class DigitalClock(Observer):
         from ui.popup_utils import show_reminder_popup_window
 
         theme = self._get_current_theme()
-        self.root.after_idle(
-            lambda: show_reminder_popup_window(
-                self.root, message, theme, title="成功", ok_text="確定"
-            )
+        show_reminder_popup_window(
+            self.root, message, theme, title="成功", ok_text="確定"
         )
 
     def _live_todo_window(self) -> tk.Toplevel | None:

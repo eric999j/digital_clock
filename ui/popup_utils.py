@@ -218,6 +218,24 @@ def _position_popup(popup: tk.Toplevel, parent: tk.Misc | None) -> None:
         logger.debug("Popup positioning failed: %s", e)
 
 
+def _reveal_popup(popup: tk.Toplevel) -> None:
+    """先完成視窗繪製，再顯示 popup，避免正確定位後出現空白首幀。"""
+    alpha_supported = True
+    original_alpha = 1.0
+    try:
+        original_alpha = float(popup.attributes("-alpha"))
+        popup.attributes("-alpha", 0.0)
+    except (tk.TclError, TypeError, ValueError):
+        alpha_supported = False
+
+    popup.deiconify()
+    popup.update_idletasks()
+    popup.update()
+    popup.lift()
+    if alpha_supported:
+        popup.attributes("-alpha", original_alpha)
+
+
 def _themed_button(
     parent: tk.Misc,
     text: str,
@@ -340,6 +358,7 @@ def show_reminder_popup_window(
 
     try:
         popup = tk.Toplevel(parent)
+        popup.withdraw()
         popup.title(title)
         popup.attributes("-topmost", True)
         popup.transient(parent)
@@ -414,7 +433,7 @@ def show_reminder_popup_window(
         popup.bind('<Escape>', lambda e: popup.destroy())
 
         _position_popup(popup, parent)
-        popup.lift()
+        _reveal_popup(popup)
         return popup
     except tk.TclError as e:
         logger.warning("Unable to create reminder popup: %s", e)
@@ -439,11 +458,11 @@ def show_confirm_popup_window(
 
     try:
         popup = tk.Toplevel(parent)
+        popup.withdraw()
         popup.title(title)
         popup.attributes("-topmost", True)
         popup.transient(parent)
         popup.resizable(False, False)
-        popup.grab_set()
         if bg:
             popup.configure(bg=bg)
 
@@ -490,7 +509,8 @@ def show_confirm_popup_window(
         popup.bind('<Escape>', lambda e: popup.destroy())
 
         _position_popup(popup, parent)
-        popup.lift()
+        _reveal_popup(popup)
+        popup.grab_set()
         return popup
     except tk.TclError as e:
         logger.warning("Unable to create confirm popup: %s", e)
