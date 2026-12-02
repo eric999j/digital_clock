@@ -80,23 +80,26 @@ class TestReminderPopupSnooze(unittest.TestCase):
         self.assertEqual(popup.state(), "normal")
 
     def test_popup_is_transparent_until_first_paint_completes(self):
-        self.root.deiconify()
-        self.root.update()
-        self.addCleanup(self.root.withdraw)
+        popup = MagicMock()
+        alpha = 1.0
         seen_alpha = []
-        popup = tk.Toplevel(self.root)
-        popup.withdraw()
-        self.addCleanup(popup.destroy)
 
-        with patch.object(
-            popup,
-            "update",
-            side_effect=lambda: seen_alpha.append(popup.attributes("-alpha")),
-        ):
-            popup_utils._reveal_popup(popup)
+        def attributes(name, *values):
+            nonlocal alpha
+            if values:
+                alpha = float(values[0])
+                return None
+            return alpha
 
-        self.assertEqual(float(seen_alpha[0]), 0.0)
-        self.assertEqual(float(popup.attributes("-alpha")), 1.0)
+        popup.attributes.side_effect = attributes
+        popup.update.side_effect = lambda: seen_alpha.append(alpha)
+
+        popup_utils._reveal_popup(popup)
+
+        self.assertEqual(seen_alpha, [0.0])
+        self.assertEqual(alpha, 1.0)
+        popup.deiconify.assert_called_once()
+        popup.lift.assert_called_once()
 
     def test_snooze_requires_both_options_and_callback(self):
         popup = popup_utils.show_reminder_popup_window(self.root, "hello", snooze_minutes=(5, 10))

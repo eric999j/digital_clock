@@ -220,13 +220,14 @@ def _position_popup(popup: tk.Toplevel, parent: tk.Misc | None) -> None:
 
 def _reveal_popup(popup: tk.Toplevel) -> None:
     """先完成視窗繪製，再顯示 popup，避免正確定位後出現空白首幀。"""
-    alpha_supported = True
+    alpha_supported = False
     original_alpha = 1.0
     try:
         original_alpha = float(popup.attributes("-alpha"))
         popup.attributes("-alpha", 0.0)
+        alpha_supported = float(popup.attributes("-alpha")) == 0.0
     except (tk.TclError, TypeError, ValueError):
-        alpha_supported = False
+        pass
 
     popup.deiconify()
     popup.update_idletasks()
