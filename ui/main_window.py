@@ -7,7 +7,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 import uuid
 from datetime import datetime, timedelta
-from tkinter import Menu, messagebox
+from tkinter import Menu
 from typing import Any
 
 from core.clock_logic import ClockLogic
@@ -155,7 +155,14 @@ class DigitalClock(Observer):
             self.enforce_topmost()
             self.root.after(5000, self._ensure_visible)
         except Exception as e:
-            messagebox.showerror("初始化錯誤", f"無法啟動時鐘：{e}")
+            popup = themed_error(
+                self.root,
+                f"無法啟動時鐘：{e}",
+                self._get_current_theme(),
+                title="初始化錯誤",
+            )
+            if popup is not None:
+                self.root.wait_window(popup)
             raise
 
     def _px(self, value: int | float) -> int:

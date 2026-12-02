@@ -19,8 +19,8 @@ class TestContextMenuIntegration(unittest.TestCase):
         # 無頭 CI（xvfb）上真實 pynput 監聽可能卡死，右鍵選單測試不需要它
         cls._keyboard = patch("services.keyboard_service.KeyboardService.start")
         cls._keyboard.start()
-        # 初始化失敗時 DigitalClock 會跳 messagebox，無頭環境會永遠阻塞
-        cls._showerror = patch("ui.main_window.messagebox.showerror")
+        # 初始化失敗時避免非同步彈窗在無頭環境阻塞
+        cls._showerror = patch("ui.main_window.themed_error", return_value=None)
         cls._showerror.start()
         try:
             from ui.main_window import DigitalClock

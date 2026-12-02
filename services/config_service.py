@@ -199,7 +199,8 @@ class ConfigManager:
                 os.fsync(f.fileno())
 
             # ICS 連結等含密鑰，限縮為僅本人可讀寫
-            restrict_to_owner(temp_file)
+            if not restrict_to_owner(temp_file):
+                raise OSError("無法將暫存設定檔限縮為目前使用者可存取")
 
             # 以替換方式提交完整檔案，避免程式在寫入途中中斷留下半份 JSON。
             os.replace(temp_file, self.config_file)

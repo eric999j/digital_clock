@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from core.todo_task import TodoTask
 from services.todo_store import TodoStore, export_markdown, read_tasks_file
@@ -45,6 +46,22 @@ class TestTodoStore(unittest.TestCase):
         self.assertIn("99", message)
         self.assertTrue(self.store.save([TodoTask("new")]))
         self.assertEqual(self.path.read_text(encoding="utf-8"), original)
+
+    def test_save_keeps_previous_file_when_permission_restriction_fails(self) -> None:
+        self.assertEqual(self.store.save([TodoTask("old")]), "")
+        original = self.path.read_text(encoding="utf-8")
+
+        with patch(
+            "services.todo_store.restrict_to_owner",
+            return_value=False,
+        ):
+            message = self.store.save([TodoTask("new")])
+
+        self.assertIn("目前使用者", message)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), original)
+        self.assertFalse(
+            self.path.with_name("todos.json.tmp").exists()
+        )
 
     def test_wrong_shape_is_treated_as_corrupted(self) -> None:
         self.path.parent.mkdir(parents=True)

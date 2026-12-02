@@ -16,7 +16,7 @@
 - `DigitalClock` 是 Tkinter façade；Canvas 渲染與資訊列分別由 `ClockRenderer`、`InfoBandPresenter` 處理。
 - `strategies/` 提供可替換的時間與階段判斷；`PomodoroService` 已實際使用 `PomodoroStrategy`。
 - 設定寫入統一排入背景佇列，Service 與 UI 不再各自對同一個 JSON 競爭寫入；關閉時會同步 flush。
-- 重要事件支援型別化封包，同時保留既有 `event, *args, **kwargs` Observer 相容介面。
+- Observer 統一接收型別化 `TypedEvent`；事件名稱集中於 `Events`，payload 由各事件類別明確定義。
 
 ---
 
@@ -44,6 +44,7 @@ python main.py
 ## 文件
 
 - [功能說明](docs/features.md)：完整功能清單與穩定性設計
+- [產品規格](docs/product-spec.md)：範圍、需求、驗收情境、非功能要求與追蹤表
 - [使用手冊](docs/usage.md)：右鍵選單、自訂 BAT 啟動、正式打包
 - [架構設計](docs/architecture.md)：分層架構、生命週期、資料流、目錄結構與設計模式
 - [開發指南](docs/development.md)：測試、CI、授權與第三方套件

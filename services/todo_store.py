@@ -157,7 +157,8 @@ class TodoStore:
                 json.dump(payload, f, indent=4, ensure_ascii=False)
                 f.flush()
                 os.fsync(f.fileno())
-            restrict_to_owner(temp_file)  # 待辦內容僅限本人讀寫
+            if not restrict_to_owner(temp_file):
+                raise OSError("無法將暫存待辦檔限縮為目前使用者可存取")
             os.replace(temp_file, self.path)
             return ""
         except (OSError, TypeError, ValueError) as e:

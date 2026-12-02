@@ -136,6 +136,27 @@ class TestConfigManager(unittest.TestCase):
             conf_mgr.save_config(conf_mgr.load_config())
         restrict.assert_called_once()
 
+    def test_save_keeps_previous_file_when_permission_restriction_fails(self):
+        conf_mgr = ConfigManager()
+        original = conf_mgr.load_config()
+        conf_mgr.save_config(original)
+        updated = conf_mgr.load_config()
+        updated['window']['width'] = 999
+
+        with patch(
+            'services.config_service.restrict_to_owner',
+            return_value=False,
+        ):
+            conf_mgr.save_config(updated)
+
+        self.assertEqual(
+            ConfigManager().load_config()['window']['width'],
+            200,
+        )
+        self.assertFalse(
+            conf_mgr.config_file.with_name('config.json.tmp').exists()
+        )
+
     @unittest.skipIf(os.name == 'nt', 'POSIX permission bits only')
     def test_saved_file_mode_is_600(self):
         conf_mgr = ConfigManager()
