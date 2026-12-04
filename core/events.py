@@ -59,3 +59,6 @@ class Events:
     NOTIFICATION_ADDED = 'notification_added'
     NOTIFICATIONS_CHANGED = 'notifications_changed'
     NOTIFICATIONS_RELEASED = 'notifications_released'
+
+    # 本機資料持久化
+    PERSISTENCE_FAILED = 'persistence_failed'

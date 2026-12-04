@@ -14,7 +14,7 @@ from core.todo_commands import (
     POSITION_ROOT,
     CommandHistory,
 )
-from core.typed_events import TodoDue, TodoUpdated
+from core.typed_events import PersistenceFailed, TodoDue, TodoUpdated
 from services.todo_service import TodoService
 
 
@@ -63,6 +63,17 @@ class TestCrudAndPersistence(TodoServiceTestBase):
     def test_add_to_unknown_parent_is_rejected(self) -> None:
         self.assertIsNone(self.service.add_task("x", parent_id="missing"))
         self.assertEqual(self.service.tasks, [])
+
+    def test_add_rolls_back_when_persistence_fails(self) -> None:
+        self.service.store.save = MagicMock(return_value="無法儲存待辦檔案")
+
+        self.assertIsNone(self.service.add_task("失敗任務"))
+
+        self.assertEqual(self.service.tasks, [])
+        self.assertFalse(self.service.history.can_undo())
+        event = self.notify.call_args.args[0]
+        self.assertIsInstance(event, PersistenceFailed)
+        self.assertEqual(event.target, "待辦")
 
     def test_child_inherits_parent_project_unless_given(self) -> None:
         parent = self.service.add_task("父", project="Alpha")
@@ -280,6 +291,31 @@ class TestHistory(TodoServiceTestBase):
         for i in range(CommandHistory.MAX_HISTORY_SIZE + 5):
             self.service.add_task(str(i))
         self.assertEqual(len(self.service.history.undo_stack), CommandHistory.MAX_HISTORY_SIZE)
+
+    def test_undo_rolls_back_and_restores_history_when_persistence_fails(self) -> None:
+        self.service.add_task("a")
+        self.service.store.save = MagicMock(return_value="磁碟已滿")
+        self.notify.reset_mock()
+
+        self.assertFalse(self.service.undo())
+
+        self.assertEqual(self.texts(), ["a"])
+        self.assertTrue(self.service.history.can_undo())
+        self.assertFalse(self.service.history.can_redo())
+        self.assertIsInstance(self.notify.call_args.args[0], PersistenceFailed)
+
+    def test_redo_rolls_back_and_restores_history_when_persistence_fails(self) -> None:
+        self.service.add_task("a")
+        self.assertTrue(self.service.undo())
+        self.service.store.save = MagicMock(return_value="磁碟已滿")
+        self.notify.reset_mock()
+
+        self.assertFalse(self.service.redo())
+
+        self.assertEqual(self.service.tasks, [])
+        self.assertFalse(self.service.history.can_undo())
+        self.assertTrue(self.service.history.can_redo())
+        self.assertIsInstance(self.notify.call_args.args[0], PersistenceFailed)
 
 
 class TestImportExport(TodoServiceTestBase):

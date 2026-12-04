@@ -134,6 +134,27 @@ class TestClockLogicScheduledSave(unittest.TestCase):
         logic.config_manager.save_config.assert_called_once_with(latest_config)
         self.assertEqual(latest_config['window'], {'x': 30, 'y': 40})
 
+    def test_close_is_cancelled_when_pending_save_flush_fails(self):
+        """未保存設定失敗時不得銷毀視窗或停止後台服務。"""
+        logic = self._make_logic_stub()
+        logic.config_manager.flush_config_saves.return_value = False
+        logic.keyboard_service = MagicMock()
+        logic.pomodoro = MagicMock()
+        logic.calendar_sync_service = MagicMock()
+        logic.ui.root = MagicMock()
+        logic.notify_observers = MagicMock()
+
+        logic.on_close()
+
+        logic.ui.root.destroy.assert_not_called()
+        logic.keyboard_service.stop.assert_not_called()
+        logic.pomodoro.stop.assert_not_called()
+        logic.calendar_sync_service.stop.assert_not_called()
+        self.assertEqual(
+            logic.notify_observers.call_args.args[0].target,
+            "設定",
+        )
+
     def test_pending_config_preserves_intervening_service_changes(self):
         """延遲 UI 儲存只寫回 UI 擁有區段，不覆蓋服務已寫入的業務欄位。"""
         logic = self._make_logic_stub()
@@ -204,6 +225,23 @@ class TestClockLogicScreenshotDispatch(unittest.TestCase):
         callback()
         event = logic.notify_observers.call_args.args[0]
         self.assertIsInstance(event, ScreenshotTriggered)
+
+    def test_config_save_failure_is_dispatched_via_ui_scheduler(self):
+        from core.clock_logic import ClockLogic
+        from core.typed_events import PersistenceFailed
+
+        logic = ClockLogic.__new__(ClockLogic)
+        logic.ui = MagicMock()
+        logic.notify_observers = MagicMock()
+
+        logic._on_config_save_failed("磁碟已滿")
+
+        logic.ui.root.after.assert_called_once()
+        delay, callback = logic.ui.root.after.call_args.args
+        self.assertEqual(delay, 0)
+        callback()
+        event = logic.notify_observers.call_args.args[0]
+        self.assertEqual(event, PersistenceFailed("設定", "磁碟已滿"))
 
 
 if __name__ == '__main__':

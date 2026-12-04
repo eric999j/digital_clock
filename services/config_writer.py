@@ -11,9 +11,10 @@ from services.config_service import ConfigManager
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Flush:
     completed: threading.Event
+    succeeded: bool = False
 
 
 class ConfigWriter:
@@ -27,6 +28,7 @@ class ConfigWriter:
         self.config_manager = config_manager
         self._queue: queue.Queue[dict[str, Any] | _Flush | None] = queue.Queue()
         self._closed = False
+        self._last_save_succeeded = True
         self._worker = threading.Thread(
             target=self._run,
             name="config-writer",
@@ -52,19 +54,21 @@ class ConfigWriter:
         """
         if self._closed:
             self._worker.join(timeout)
-            return not self._worker.is_alive()
+            return not self._worker.is_alive() and self._last_save_succeeded
         completed = threading.Event()
-        self._queue.put(_Flush(completed))
-        return completed.wait(timeout)
+        marker = _Flush(completed)
+        self._queue.put(marker)
+        return completed.wait(timeout) and marker.succeeded
 
-    def close(self) -> None:
+    def close(self) -> bool:
         """排空所有工作後停止 writer。"""
         if self._closed:
-            return
-        self.flush()
+            return self._last_save_succeeded
+        succeeded = self.flush()
         self._closed = True
         self._queue.put(None)
         self._worker.join()
+        return succeeded and self._last_save_succeeded
 
     def _run(self) -> None:
         """依序處理設定快照。"""
@@ -74,10 +78,13 @@ class ConfigWriter:
                 if item is None:
                     return
                 if isinstance(item, _Flush):
+                    item.succeeded = self._last_save_succeeded
                     item.completed.set()
                     continue
-                self.config_manager.save_config(item)
+                result = self.config_manager.save_config(item)
+                self._last_save_succeeded = result is not False
             except Exception:
+                self._last_save_succeeded = False
                 logger.exception("背景設定儲存失敗")
             finally:
                 self._queue.task_done()

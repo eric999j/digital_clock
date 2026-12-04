@@ -18,7 +18,7 @@ from core.todo_commands import (
 )
 from core.todo_filter import TodoFilter
 from core.todo_task import PRIORITIES, PRIORITY_NORMAL, TodoTask
-from core.typed_events import TodoDue, TodoRemindToggled, TodoUpdated, TypedEvent
+from core.typed_events import PersistenceFailed, TodoDue, TodoRemindToggled, TodoUpdated, TypedEvent
 from services.config_service import ConfigManager
 from services.config_store import persist_config
 from services.todo_store import TodoStore
@@ -64,8 +64,10 @@ class TodoService:
         self.last_message = message
         return message
 
-    def _persist(self) -> None:
+    def _persist(self) -> bool:
+        """保存目前任務；失敗時留下可供 UI 顯示的原因。"""
         self.last_message = self.store.save(self.tasks)
+        return not self.last_message
 
     # ---- 樹狀查詢（供 Command 使用）----
 
@@ -184,13 +186,18 @@ class TodoService:
     def _run(self, command: TodoCommand) -> bool:
         if not command.execute():
             return False
+        if not self._changed():
+            command.undo()
+            return False
         self.history.record(command)
-        self._changed()
         return True
 
-    def _changed(self) -> None:
-        self._persist()
+    def _changed(self) -> bool:
+        if not self._persist():
+            self.notify(PersistenceFailed("待辦", self.last_message))
+            return False
         self.notify(TodoUpdated(self.pending_count()))
+        return True
 
     @staticmethod
     def _clean(fields: dict[str, Any]) -> dict[str, Any]:
@@ -237,16 +244,24 @@ class TodoService:
         if command is None:
             return False
         command.undo()
-        self._changed()
-        return True
+        if self._changed():
+            return True
+        command.execute()
+        self.history.redo_stack.pop()
+        self.history.undo_stack.append(command)
+        return False
 
     def redo(self) -> bool:
         command = self.history.redo()
         if command is None:
             return False
         command.execute()
-        self._changed()
-        return True
+        if self._changed():
+            return True
+        command.undo()
+        self.history.undo_stack.pop()
+        self.history.redo_stack.append(command)
+        return False
 
     # ---- 匯入／匯出／統計 ----
 

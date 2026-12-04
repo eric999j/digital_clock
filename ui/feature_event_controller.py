@@ -12,6 +12,7 @@ from core.typed_events import (
     HourlyWebUpdated,
     NotificationsChanged,
     NotificationsReleased,
+    PersistenceFailed,
     PomodoroPauseToggled,
     PomodoroPhaseChanged,
     PomodoroPhaseCompleted,
@@ -96,6 +97,21 @@ class FeatureEventController:
 
     def on_pomodoro_phase_change(self, event: PomodoroPhaseChanged) -> None:
         self.ui.update_pomodoro_display(event.phase, None)
+
+    def on_persistence_failed(self, event: PersistenceFailed) -> None:
+        """顯示資料保存或保護失敗，並同步待辦視窗狀態。"""
+        from ui.theme_utils import themed_error
+
+        themed_error(
+            self.ui.root,
+            event.message,
+            self.ui._get_current_theme(),
+            title=f"{event.target}儲存失敗",
+        )
+        if event.target == "待辦":
+            window = self.ui._live_todo_window()
+            if window is not None:
+                window.refresh()
 
     def on_pomodoro_tick(self, event: PomodoroTick) -> None:
         self.ui.update_pomodoro_display(event.phase, event.remaining_seconds)

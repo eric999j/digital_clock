@@ -129,12 +129,40 @@ class TestConfigManager(unittest.TestCase):
         conf_mgr.config_dir.mkdir(parents=True, exist_ok=True)
         conf_mgr.config_file.write_text(json.dumps({"schema_version": 99}), encoding='utf-8')
         self.assertEqual(conf_mgr.load_config()['schema_version'], 99)
+        self.assertTrue(conf_mgr.protection_message)
+
+    def test_newer_schema_version_blocks_save_and_reports_failure(self):
+        conf_mgr = ConfigManager()
+        conf_mgr.config_dir.mkdir(parents=True, exist_ok=True)
+        original = json.dumps({"schema_version": 99, "future": {"keep": True}})
+        conf_mgr.config_file.write_text(original, encoding='utf-8')
+        conf_mgr.load_config()
+        failures = []
+        conf_mgr.set_save_failure_callback(failures.append)
+
+        self.assertFalse(conf_mgr.save_config(conf_mgr.load_config()))
+
+        self.assertEqual(conf_mgr.config_file.read_text(encoding='utf-8'), original)
+        self.assertTrue(failures)
 
     def test_save_restricts_permissions(self):
         conf_mgr = ConfigManager()
         with patch('services.config_service.restrict_to_owner') as restrict:
             conf_mgr.save_config(conf_mgr.load_config())
         restrict.assert_called_once()
+
+    def test_save_failure_returns_false_and_reports_callback(self):
+        conf_mgr = ConfigManager()
+        failures = []
+        conf_mgr.set_save_failure_callback(failures.append)
+
+        with patch(
+            'services.config_service.restrict_to_owner',
+            return_value=False,
+        ):
+            self.assertFalse(conf_mgr.save_config(conf_mgr.load_config()))
+
+        self.assertTrue(failures)
 
     def test_save_keeps_previous_file_when_permission_restriction_fails(self):
         conf_mgr = ConfigManager()

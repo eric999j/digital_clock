@@ -11,6 +11,7 @@ from core.check_coordinator import CheckCoordinator
 from core.clock_logic_facade import ClockLogicFacade
 from core.observer import Observer
 from core.typed_events import (
+    PersistenceFailed,
     ScreenshotTriggered,
     TypedEvent,
 )
@@ -81,6 +82,12 @@ class ClockLogic(ClockLogicFacade):
         self._pending_config: dict[str, Any] | None = None
         self._pending_window_position: tuple[int, int] | None = None
         self._observers: list[Observer] = []
+        self._last_save_failure_message = ""
+        set_save_failure_callback = getattr(
+            config_manager, "set_save_failure_callback", None
+        )
+        if callable(set_save_failure_callback):
+            set_save_failure_callback(self._on_config_save_failed)
 
         # 初始化服務
         self.reminder_service = ReminderService(config_manager, self.notify_observers)
@@ -160,6 +167,16 @@ class ClockLogic(ClockLogicFacade):
 
     def start(self) -> None:
         """啟動所有背景服務和初始檢查。"""
+        config_protection = getattr(
+            self.config_manager, "protection_message", ""
+        )
+        if config_protection:
+            self.notify_observers(PersistenceFailed("設定", config_protection))
+        todo_protection = getattr(
+            self.todo_service.store, "protection_message", ""
+        )
+        if todo_protection:
+            self.notify_observers(PersistenceFailed("待辦", todo_protection))
         self.app_state.sync(
             on_vacation=self.is_on_vacation(),
             reminders_paused=self.is_reminder_paused(),
@@ -304,7 +321,7 @@ class ClockLogic(ClockLogicFacade):
         """由背景 writer 儲存；精簡測試 stub 退回同步相容路徑。"""
         persist_config(self.config_manager, config)
 
-    def flush_pending_save(self) -> None:
+    def flush_pending_save(self) -> bool:
         """立即寫入尚未落盤的設定。
 
         關閉程式時需要先沖刷延遲儲存，避免使用者剛變更主題、字型或視窗
@@ -325,7 +342,21 @@ class ClockLogic(ClockLogicFacade):
             self._do_save()
         flush = getattr(self.config_manager, 'flush_config_saves', None)
         if flush is not None:
-            flush()
+            return bool(flush())
+        return True
+
+    def _on_config_save_failed(self, message: str) -> None:
+        """將背景設定寫入失敗安全排回 Tk 主執行緒顯示。"""
+        self._last_save_failure_message = message
+        event = PersistenceFailed("設定", message)
+        root = getattr(self.ui, "root", None)
+        if root is None:
+            self.notify_observers(event)
+            return
+        try:
+            root.after(0, lambda: self.notify_observers(event))
+        except Exception:
+            logger.exception("Unable to schedule config save failure notification")
 
     def _on_screenshot_triggered(self) -> None:
         """將截圖事件安全轉送到 Tk 主執行緒。"""
@@ -336,7 +367,14 @@ class ClockLogic(ClockLogicFacade):
 
     def on_close(self) -> None:
         """應用程式關閉時的清理工作。"""
-        self.flush_pending_save()
+        if not self.flush_pending_save():
+            logger.error("Application close cancelled because config was not persisted")
+            message = getattr(self, "_last_save_failure_message", "")
+            self.notify_observers(PersistenceFailed(
+                "設定",
+                f"{message}\n應用程式因設定尚未保存而維持開啟。".strip(),
+            ))
+            return
 
         # 停止服務
         if hasattr(self, 'keyboard_service'):
@@ -348,7 +386,9 @@ class ClockLogic(ClockLogicFacade):
         if hasattr(self, 'calendar_sync_service'):
             self.calendar_sync_service.stop()
         if hasattr(self.config_manager, 'close_config_writer'):
-            self.config_manager.close_config_writer()
+            if not self.config_manager.close_config_writer():
+                logger.error("Config writer failed while closing")
+                return
 
         # 關閉視窗
         if hasattr(self.ui, 'root'):

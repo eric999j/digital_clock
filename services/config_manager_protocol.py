@@ -10,17 +10,17 @@ class ConfigManagerProtocol(Protocol):
         """載入完整設定。"""
         ...
 
-    def save_config(self, config: dict[str, Any]) -> None:
+    def save_config(self, config: dict[str, Any]) -> bool:
         """保存完整設定。"""
         ...
 
-    def schedule_config_save(self, config: dict[str, Any]) -> None:
+    def schedule_config_save(self, config: dict[str, Any]) -> bool:
         """背景保存完整設定。"""
         ...
 
     def schedule_config_update(
         self,
         update: Callable[[dict[str, Any]], dict[str, Any]],
-    ) -> None:
+    ) -> bool:
         """背景套用基於最新設定的更新。"""
         ...

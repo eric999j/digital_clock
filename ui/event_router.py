@@ -15,6 +15,7 @@ from core.typed_events import (
     HourlyWebUpdated,
     NotificationsChanged,
     NotificationsReleased,
+    PersistenceFailed,
     PomodoroPauseToggled,
     PomodoroPhaseChanged,
     PomodoroPhaseCompleted,
@@ -79,4 +80,5 @@ def build_event_handlers(
         CalendarEventStarted: controller.on_calendar_event_started,
         CalendarEventEnded: controller.on_calendar_event_ended,
         ScreenshotTriggered: controller.on_screenshot_triggered,
+        PersistenceFailed: controller.on_persistence_failed,
     }

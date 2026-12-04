@@ -138,6 +138,16 @@ class TestConfigWriter(unittest.TestCase):
             self.assertEqual(persisted['window']['x'], 2)
             self.assertEqual(persisted['appearance']['theme'], 'green')
 
+    def test_flush_reports_write_failure(self) -> None:
+        manager = MagicMock()
+        manager.save_config.return_value = False
+        writer = ConfigWriter(manager)
+
+        writer.submit({'window': {'x': 1}})
+
+        self.assertFalse(writer.flush(timeout=2))
+        writer.close()
+
 
 if __name__ == '__main__':
     unittest.main()

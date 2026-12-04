@@ -14,6 +14,15 @@ class TypedEvent:
 
 
 @dataclass(frozen=True)
+class PersistenceFailed(TypedEvent):
+    """設定或本機資料未能成功保存。"""
+
+    target: str
+    message: str
+    name: ClassVar[str] = Events.PERSISTENCE_FAILED
+
+
+@dataclass(frozen=True)
 class PomodoroPhaseChanged(TypedEvent):
     """番茄鐘階段改變。"""
 

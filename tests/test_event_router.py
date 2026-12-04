@@ -15,6 +15,7 @@ from core.typed_events import (
     HourlyWebUpdated,
     NotificationsChanged,
     NotificationsReleased,
+    PersistenceFailed,
     PomodoroPauseToggled,
     PomodoroPhaseChanged,
     PomodoroPhaseCompleted,
@@ -77,11 +78,20 @@ class TestEventRouter(unittest.TestCase):
                 CalendarEventStarted,
                 CalendarEventEnded,
                 ScreenshotTriggered,
+                PersistenceFailed,
             },
         )
         event = ReminderDue({'message': 'hello'})
         handlers[type(event)](event)
         controller.on_reminder_due.assert_called_once_with(event)
+
+    def test_routes_persistence_failure(self) -> None:
+        controller = MagicMock()
+        event = PersistenceFailed("設定", "無法儲存")
+
+        build_event_handlers(controller)[PersistenceFailed](event)
+
+        controller.on_persistence_failed.assert_called_once_with(event)
 
 
 if __name__ == '__main__':

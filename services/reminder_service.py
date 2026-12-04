@@ -1,4 +1,5 @@
 """提醒服務，負責管理和檢查提醒。"""
+import copy
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -180,10 +181,11 @@ class ReminderService:
 
         reminders_to_delete = [reminder for reminder in triggered_reminders if not reminder.get('weekdays')]
         if reminders_to_delete:
+            updated_config = copy.deepcopy(config_data) if config is not None else config_data
             for reminder in reminders_to_delete:
-                if reminder in config_data.get('reminders', []):
-                    config_data['reminders'].remove(reminder)
-            self._save_config(config_data)
+                if reminder in updated_config.get('reminders', []):
+                    updated_config['reminders'].remove(reminder)
+            self._save_config(updated_config)
 
         for reminder in triggered_reminders:
             self.notify(ReminderDue(reminder))

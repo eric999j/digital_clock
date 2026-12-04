@@ -10,6 +10,7 @@ from core.typed_events import (
     CalendarEventStarted,
     CountdownFinished,
     NotificationsReleased,
+    PersistenceFailed,
     ReminderAdded,
     ReminderDue,
     ReminderPauseToggled,
@@ -202,6 +203,24 @@ class TestMainWindowHandlers(unittest.TestCase):
             ok_text="確定",
         )
         ui.root.after_idle.assert_not_called()
+
+    def test_persistence_failure_shows_error_and_refreshes_todo_window(self):
+        ui = self._make_ui()
+        theme = {'bg': '#000', 'fg': '#fff'}
+        ui._get_current_theme = MagicMock(return_value=theme)
+        todo_window = MagicMock()
+        ui._live_todo_window = MagicMock(return_value=todo_window)
+
+        with patch("ui.theme_utils.themed_error") as error:
+            ui.update(PersistenceFailed("待辦", "磁碟已滿"))
+
+        error.assert_called_once_with(
+            ui.root,
+            "磁碟已滿",
+            theme,
+            title="待辦儲存失敗",
+        )
+        todo_window.refresh.assert_called_once()
 
     def test_reminder_snoozed_schedules_menu_refresh_without_touching_ui_config(self):
         ui = self._make_ui()

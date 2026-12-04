@@ -80,7 +80,9 @@ class TestSnoozeReminder(unittest.TestCase):
         # 到期後觸發並移除
         service.check_reminders(False, now=datetime.now() + timedelta(minutes=6), config=self.config)
         self.notify.assert_called_once_with(ReminderDue(snoozed))
-        self.assertNotIn(snoozed, self.config['reminders'])
+        saved = self.config_mgr.save_config.call_args.args[0]
+        self.assertNotIn(snoozed, saved['reminders'])
+        self.assertIn(snoozed, self.config['reminders'])  # read-only snapshot 不得被原地修改
 
     def test_snooze_options_are_valid(self):
         for minutes in ReminderService.SNOOZE_OPTIONS_MINUTES:

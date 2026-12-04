@@ -103,7 +103,17 @@ class TodoStore:
             path: todos.json 路徑
         """
         self.path = path
-        self._newer_version_message = ""
+        self._protection_message = ""
+
+    @property
+    def protection_message(self) -> str:
+        """回傳禁止覆寫目前待辦檔的原因。"""
+        return self._protection_message
+
+    @property
+    def is_protected(self) -> bool:
+        """目前是否因資料保護而禁止覆寫。"""
+        return bool(self._protection_message)
 
     def load(self) -> tuple[list[TodoTask], str]:
         """
@@ -112,30 +122,51 @@ class TodoStore:
         Returns:
             (任務清單, 訊息)；訊息為空字串表示正常。檔案損毀時會改名為 ``.bak`` 並回傳空清單。
         """
-        self._newer_version_message = ""
+        self._protection_message = ""
         if not self.path.exists():
             return [], ""
         try:
             tasks = read_tasks_file(self.path)
             version = self._peek_version()
             if version > FILE_VERSION:
-                self._newer_version_message = (
+                self._protection_message = (
                     f"待辦檔案版本 {version} 比本程式支援的 {FILE_VERSION} 新，"
                     "為避免資料遺失，本次不會覆寫該檔案"
                 )
-                return [], self._newer_version_message
+                return [], self._protection_message
             return tasks, ""
         except ValueError as e:
-            backup = self.path.with_name(f"{self.path.name}.bak")
+            backup = self._available_backup_path()
             try:
                 os.replace(self.path, backup)
             except OSError as backup_error:
                 logger.error("Unable to back up corrupted todos file: %s", backup_error)
+                self._protection_message = (
+                    "待辦檔案損毀且無法建立備份；為避免覆蓋原始資料，"
+                    "本次已禁止待辦寫入"
+                )
+                logger.error("Corrupted todos file remains protected: %s", e)
+                return [], self._protection_message
             logger.error("Corrupted todos file: %s", e)
             return [], f"待辦檔案損毀，已備份為 {backup.name} 並建立新清單"
         except OSError as e:
             logger.error("Error reading todos file: %s", e)
-            return [], f"無法讀取待辦檔案：{e}"
+            self._protection_message = (
+                f"無法讀取待辦檔案：{e}；為避免覆蓋原始資料，本次已禁止待辦寫入"
+            )
+            return [], self._protection_message
+
+    def _available_backup_path(self) -> Path:
+        """回傳不會覆蓋既有備份的損毀檔備份路徑。"""
+        base = self.path.with_name(f"{self.path.name}.bak")
+        if not base.exists():
+            return base
+        index = 1
+        while True:
+            candidate = self.path.with_name(f"{self.path.name}.bak.{index}")
+            if not candidate.exists():
+                return candidate
+            index += 1
 
     def _peek_version(self) -> int:
         return file_version(self.path)
@@ -147,8 +178,8 @@ class TodoStore:
         Returns:
             空字串表示成功，否則為錯誤訊息
         """
-        if self._newer_version_message:
-            return self._newer_version_message
+        if self._protection_message:
+            return self._protection_message
         temp_file = self.path.with_name(f"{self.path.name}.tmp")
         payload = {"version": FILE_VERSION, "tasks": [task.to_dict() for task in tasks]}
         try:

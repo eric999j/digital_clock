@@ -37,6 +37,32 @@ class TestTodoStore(unittest.TestCase):
         self.assertTrue(self.path.with_name("todos.json.bak").exists())
         self.assertFalse(self.path.exists())
 
+    def test_corrupted_file_remains_protected_when_backup_fails(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        original = "{not json"
+        self.path.write_text(original, encoding="utf-8")
+
+        with patch("services.todo_store.os.replace", side_effect=OSError("denied")):
+            loaded, message = self.store.load()
+            saved = self.store.save([TodoTask("new")])
+
+        self.assertEqual(loaded, [])
+        self.assertIn("禁止待辦寫入", message)
+        self.assertIn("禁止待辦寫入", saved)
+        self.assertTrue(self.store.is_protected)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), original)
+
+    def test_corrupted_file_uses_numbered_backup_without_overwriting_existing(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{not json", encoding="utf-8")
+        previous = self.path.with_name("todos.json.bak")
+        previous.write_text("previous backup", encoding="utf-8")
+
+        self.store.load()
+
+        self.assertEqual(previous.read_text(encoding="utf-8"), "previous backup")
+        self.assertTrue(self.path.with_name("todos.json.bak.1").exists())
+
     def test_newer_version_is_not_overwritten(self) -> None:
         self.path.parent.mkdir(parents=True)
         original = json.dumps({"version": 99, "tasks": [{"text": "x"}]})
