@@ -19,7 +19,7 @@ if not exist "%VENV_PY%" (
 
 echo [2/4] Installing runtime dependencies...
 "%VENV_PY%" -m pip install --upgrade pip >nul
-"%VENV_PY%" -m pip install -r requirements.txt
+"%VENV_PY%" -m pip install -e ".[full]"
 if errorlevel 1 (
     echo ERROR: Failed to install runtime dependencies.
     pause

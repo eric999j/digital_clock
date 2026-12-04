@@ -26,7 +26,7 @@ fi
 
 echo "[2/4] Installing runtime dependencies..."
 "$VENV_PY" -m pip install --upgrade pip >/dev/null
-"$VENV_PY" -m pip install -r requirements.txt
+"$VENV_PY" -m pip install -e ".[full]"
 
 echo "[3/4] Installing packaging tools..."
 "$VENV_PY" -m pip install --upgrade pyinstaller

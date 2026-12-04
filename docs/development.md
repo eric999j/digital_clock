@@ -4,11 +4,13 @@
 python -m unittest discover -s tests      # 執行全部測試
 python -m coverage run -m unittest discover -s tests
 python -m coverage report                 # 含 UI 與 branch，最低 80%
-pip install -e ".[dev]"                   # 安裝 ruff、coverage
+pip install -e ".[full,dev]"             # 安裝完整選用功能與 ruff、coverage、bandit、pip-audit
 python -m ruff check .
+python -m bandit -r core services strategies ui main.py -ll
+python -m pip_audit -r requirements.txt --desc
 ```
 
-- CI（`.github/workflows/ci.yml`）：ruff 檢查，以及 Ubuntu（xvfb）、Windows、macOS 上的 unittest + coverage；coverage 涵蓋 `core`、`services`、`strategies`、`ui` 與 branch，低於 80% 會失敗。
+- CI（`.github/workflows/ci.yml`）：包含 ruff 檢查、`bandit` 與 `pip-audit -r requirements.txt` 安全掃描，以及 Ubuntu（xvfb）、Windows、macOS 上的 unittest + coverage；coverage 涵蓋 `core`、`services`、`strategies`、`ui` 與 branch，低於 80% 會失敗。
 - 非 Windows 平台不支援 `-transparentcolor` 等 Windows 視窗屬性，程式會略過或回退；少數測試依賴 Windows 行為（如 `shutdown.exe`），在其他平台自動略過。
 - `pynput` 後端可能被 macOS 輔助使用權限、Linux Wayland/沙箱或無顯示器環境阻擋。啟動失敗時只停用全域截圖快捷鍵，不影響時鐘、提醒與其他功能。
 - 測試使用標準庫 `unittest`；涉及 `ConfigManager` 時應 mock `Path.home()`，避免讀寫使用者設定。

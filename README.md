@@ -6,7 +6,8 @@
 當應用程式最大化時，自動隱藏的工具列雖然釋放了螢幕空間，卻也讓我們無法隨時看到時間。此專案旨在解決這個問題，提供一個簡潔、不干擾且永遠在最上層的桌面時鐘，並整合番茄鐘、倒數計時、提醒、整點啟動、待辦事項、通知中心與行事曆勿擾等小工具。
 
 - 環境：Python 3.13+（tkinter）
-- 依賴（皆列於 `requirements.txt`）：`pynput`（全域鍵盤監聽）；`tkinterdnd2`（選用，整點啟動視窗拖入 XML 匯入，未安裝時改用按鈕匯入）；`icalendar` + `recurring-ical-events`（Outlook 行事曆 ICS 同步，缺少時停用該功能）；Windows 另需 `tzdata`（多時區）
+- 核心依賴（列於 `requirements.txt` 與 `pyproject.toml`）：`pynput`（全域鍵盤監聽）；Windows 另需 `tzdata`（多時區）
+- 選用依賴（`pyproject.toml` `[project.optional-dependencies]`）：`drag-drop`（`tkinterdnd2`，整點啟動視窗拖入 XML 匯入，未安裝時改用按鈕匯入）、`calendar`（`icalendar` + `recurring-ical-events`，Outlook 行事曆 ICS 同步，缺少時停用該功能）；或以 `pip install -e ".[full]"` 一次安裝全部選用功能
 - 架構：Tkinter UI、Observer/Mediator、Service、Strategy、Command；Observer 全面使用型別化事件，設定磁碟寫入透過 `persist_config()` 與單一背景 writer 排程。
 
 ## 架構重點
@@ -35,7 +36,12 @@ macOS 上若要使用「截圖時自動隱藏」，第一次啟動後須在「�
 
 ### 手動執行
 ```bash
+# 僅安裝核心依賴
 pip install -r requirements.txt
+
+# 或安裝含選用功能（拖放匯入與行事曆同步）
+pip install -e ".[full]"
+
 python main.py
 ```
 

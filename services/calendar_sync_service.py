@@ -221,7 +221,7 @@ class CalendarSyncService:
         if not is_valid_ics_url(url):
             raise ValueError("ICS 連結必須是有效的 https 網址")
         request = Request(url, headers={"User-Agent": "DigitalClock/1.0"})
-        with urlopen(request, timeout=_FETCH_TIMEOUT_SECONDS) as response:  # noqa: S310 - 已限定 https
+        with urlopen(request, timeout=_FETCH_TIMEOUT_SECONDS) as response:  # noqa: S310 # nosec B310
             data = response.read(_MAX_ICS_BYTES + 1)
         if len(data) > _MAX_ICS_BYTES:
             raise ValueError("ICS 內容過大")

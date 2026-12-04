@@ -52,7 +52,8 @@ def _parse_root(data: bytes) -> ET.Element:
     if b'<!DOCTYPE' in data.replace(b'\x00', b'').upper():
         raise TaskImportError("不支援含 DOCTYPE 宣告的 XML")
     try:
-        return ET.fromstring(data)
+        # 已於上方限制檔案大小並拒絕 DOCTYPE
+        return ET.fromstring(data)  # nosec B314
     except ET.ParseError as e:
         raise TaskImportError(f"XML 格式錯誤：{e}") from e
 

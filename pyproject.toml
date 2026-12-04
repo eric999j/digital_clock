@@ -11,15 +11,26 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "pynput>=1.8.1",
-    "tkinterdnd2>=0.4.2",
-    "icalendar>=6.0",
-    "recurring-ical-events>=3.0",
     "tzdata>=2024.1; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
+drag-drop = [
+    "tkinterdnd2>=0.4.2",
+]
+calendar = [
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
+]
+full = [
+    "tkinterdnd2>=0.4.2",
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
+]
 dev = [
+    "bandit>=1.7",
     "coverage>=7.6",
+    "pip-audit>=2.7",
     "ruff>=0.6",
 ]
 
