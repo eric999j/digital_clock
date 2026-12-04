@@ -1,3 +1,4 @@
+import json
 import tempfile
 import tkinter as tk
 import unittest
@@ -6,6 +7,50 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from services.config_service import ConfigManager
+
+
+class TestClockShutdownIntegration(unittest.TestCase):
+    def test_close_retry_persists_config_and_cancels_tk_callbacks(self) -> None:
+        from ui.main_window import DigitalClock
+
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch.object(Path, "home", return_value=Path(temp_dir)),
+            patch("services.keyboard_service.KeyboardService.start"),
+            patch("ui.main_window.themed_error", return_value=None),
+        ):
+            manager = ConfigManager()
+            try:
+                clock = DigitalClock(manager)
+            except tk.TclError as exc:
+                self.skipTest(f"No display available: {exc}")
+
+            try:
+                child = tk.Toplevel(clock.root)
+                child_callback = child.after(60_000, lambda: None)
+                clock.logic.schedule_window_position_save(123, 456)
+
+                with patch("services.config_service.restrict_to_owner", return_value=False):
+                    with self.assertLogs("core.clock_logic", level="ERROR"):
+                        clock.logic.on_close()
+
+                self.assertTrue(clock.root.winfo_exists())
+                pending = clock.root.after_info()
+                self.assertIn(child_callback, pending)
+                self.assertGreater(len(pending), 1)
+
+                child.after_idle(lambda: None)
+                clock.logic.on_close()
+
+                self.assertEqual(clock.root.after_info(), ())
+                self.assertFalse(clock.root.tk.call("info", "commands", "."))
+                persisted = json.loads(manager.config_file.read_text(encoding="utf-8"))['window']
+                self.assertEqual((persisted['x'], persisted['y']), (123, 456))
+            finally:
+                if clock.root.tk.call("info", "commands", "."):
+                    clock.logic.calendar_sync_service.stop()
+                    manager.close_config_writer()
+                    clock.destroy()
 
 
 class TestContextMenuIntegration(unittest.TestCase):

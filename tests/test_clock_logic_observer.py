@@ -1,5 +1,6 @@
 """ClockLogic Observer 派發例外隔離測試。"""
 import unittest
+from queue import SimpleQueue
 from unittest.mock import MagicMock
 
 from core.observer import Observer
@@ -93,6 +94,8 @@ class TestClockLogicScheduledSave(unittest.TestCase):
         logic._save_after_id = None
         logic._pending_config = None
         logic._pending_window_position = None
+        logic._config_save_failures = SimpleQueue()
+        logic._retry_close_save = False
         return logic
 
     def test_window_position_save_loads_config_only_when_flushed(self):
@@ -154,6 +157,19 @@ class TestClockLogicScheduledSave(unittest.TestCase):
             logic.notify_observers.call_args.args[0].target,
             "設定",
         )
+
+    def test_close_retains_pending_position_when_save_is_rejected(self) -> None:
+        logic = self._make_logic_stub()
+        logic.config_manager.load_config.return_value = {'window': {'x': 1, 'y': 2}}
+        logic.config_manager.save_config.return_value = False
+        logic.ui.destroy = MagicMock()
+        logic.notify_observers = MagicMock()
+        logic.schedule_window_position_save(30, 40)
+
+        logic.on_close()
+
+        logic.ui.destroy.assert_not_called()
+        self.assertEqual(logic._pending_window_position, (30, 40))
 
     def test_pending_config_preserves_intervening_service_changes(self):
         """延遲 UI 儲存只寫回 UI 擁有區段，不覆蓋服務已寫入的業務欄位。"""
@@ -226,22 +242,22 @@ class TestClockLogicScreenshotDispatch(unittest.TestCase):
         event = logic.notify_observers.call_args.args[0]
         self.assertIsInstance(event, ScreenshotTriggered)
 
-    def test_config_save_failure_is_dispatched_via_ui_scheduler(self):
+    def test_config_save_failure_is_reported_without_calling_tk_from_writer(self) -> None:
         from core.clock_logic import ClockLogic
         from core.typed_events import PersistenceFailed
 
         logic = ClockLogic.__new__(ClockLogic)
         logic.ui = MagicMock()
         logic.notify_observers = MagicMock()
+        logic._config_save_failures = SimpleQueue()
 
         logic._on_config_save_failed("磁碟已滿")
 
-        logic.ui.root.after.assert_called_once()
-        delay, callback = logic.ui.root.after.call_args.args
-        self.assertEqual(delay, 0)
-        callback()
-        event = logic.notify_observers.call_args.args[0]
-        self.assertEqual(event, PersistenceFailed("設定", "磁碟已滿"))
+        logic.ui.root.after.assert_not_called()
+        logic.notify_observers.assert_not_called()
+        logic.report_config_save_failure()
+        logic.report_config_save_failure()
+        logic.notify_observers.assert_called_once_with(PersistenceFailed("設定", "磁碟已滿"))
 
 
 if __name__ == '__main__':

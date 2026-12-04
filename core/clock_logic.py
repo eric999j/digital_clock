@@ -2,6 +2,7 @@
 import copy
 import logging
 from collections.abc import Callable
+from queue import Empty, SimpleQueue
 from typing import TYPE_CHECKING, Any
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,8 @@ class ClockLogic(ClockLogicFacade):
         self._pending_config: dict[str, Any] | None = None
         self._pending_window_position: tuple[int, int] | None = None
         self._observers: list[Observer] = []
-        self._last_save_failure_message = ""
+        self._config_save_failures: SimpleQueue[str] = SimpleQueue()
+        self._retry_close_save = False
         set_save_failure_callback = getattr(
             config_manager, "set_save_failure_callback", None
         )
@@ -269,26 +271,29 @@ class ClockLogic(ClockLogicFacade):
                 logger.debug("Cancel scheduled config save failed: %s", e)
         self._save_after_id = scheduler.after(self._save_delay_ms, self._do_save)
 
-    def _do_save(self) -> None:
+    def _do_save(self) -> bool:
         """合併待儲存的 UI 區段，並將實際磁碟寫入交給背景 worker。"""
         self._save_after_id = None
         pending = self._pending_config
         pending_window_position = self._pending_window_position
         if pending is not None:
             ui_sections = copy.deepcopy(pending)
-            self._write_config_update(
+            if not self._write_config_update(
                 lambda latest: _merge_ui_config(latest, ui_sections),
-            )
+            ):
+                return False
             self._pending_config = None
             self._pending_window_position = None
         elif pending_window_position is not None:
             x, y = pending_window_position
-            self._write_config_update(
+            if not self._write_config_update(
                 lambda latest: self._with_window_position(latest, x, y),
-            )
+            ):
+                return False
             self._pending_window_position = None
         else:
             self._write_config(self.get_config())
+        return True
 
     @staticmethod
     def _with_window_position(
@@ -304,7 +309,7 @@ class ClockLogic(ClockLogicFacade):
     def _write_config_update(
         self,
         update: Callable[[dict[str, Any]], dict[str, Any]],
-    ) -> None:
+    ) -> bool:
         """排入基於最新設定的背景更新；測試 stub 退回同步路徑。"""
         schedule_update = getattr(
             type(self.config_manager),
@@ -313,15 +318,14 @@ class ClockLogic(ClockLogicFacade):
         )
         if schedule_update is None:
             latest = self.get_config()
-            self.config_manager.save_config(update(latest))
-            return
-        schedule_update(self.config_manager, update)
+            return self.config_manager.save_config(update(latest)) is not False
+        return schedule_update(self.config_manager, update)
 
     def _write_config(self, config: dict[str, Any]) -> None:
         """由背景 writer 儲存；精簡測試 stub 退回同步相容路徑。"""
         persist_config(self.config_manager, config)
 
-    def flush_pending_save(self) -> bool:
+    def flush_pending_save(self, *, retry_failed: bool = False) -> bool:
         """立即寫入尚未落盤的設定。
 
         關閉程式時需要先沖刷延遲儲存，避免使用者剛變更主題、字型或視窗
@@ -339,24 +343,30 @@ class ClockLogic(ClockLogicFacade):
             getattr(self, '_pending_config', None) is not None
             or getattr(self, '_pending_window_position', None) is not None
         ):
-            self._do_save()
+            if not self._do_save():
+                return False
         flush = getattr(self.config_manager, 'flush_config_saves', None)
         if flush is not None:
-            return bool(flush())
+            return bool(flush(retry_failed=retry_failed))
         return True
 
     def _on_config_save_failed(self, message: str) -> None:
-        """將背景設定寫入失敗安全排回 Tk 主執行緒顯示。"""
-        self._last_save_failure_message = message
-        event = PersistenceFailed("設定", message)
-        root = getattr(self.ui, "root", None)
-        if root is None:
-            self.notify_observers(event)
-            return
-        try:
-            root.after(0, lambda: self.notify_observers(event))
-        except Exception:
-            logger.exception("Unable to schedule config save failure notification")
+        """只入列；寫入器不可等待正在 flush 的 Tk 主執行緒。"""
+        self._config_save_failures.put(message)
+
+    def _take_config_save_failure(self) -> str:
+        """取出待通知的最新一次設定儲存錯誤。"""
+        message = ""
+        while True:
+            try:
+                message = self._config_save_failures.get_nowait()
+            except Empty:
+                return message
+
+    def report_config_save_failure(self) -> None:
+        """由主執行緒顯示待通知的設定儲存錯誤。"""
+        if message := self._take_config_save_failure():
+            self.notify_observers(PersistenceFailed("設定", message))
 
     def _on_screenshot_triggered(self) -> None:
         """將截圖事件安全轉送到 Tk 主執行緒。"""
@@ -367,9 +377,10 @@ class ClockLogic(ClockLogicFacade):
 
     def on_close(self) -> None:
         """應用程式關閉時的清理工作。"""
-        if not self.flush_pending_save():
+        if not self.flush_pending_save(retry_failed=self._retry_close_save):
+            self._retry_close_save = True
             logger.error("Application close cancelled because config was not persisted")
-            message = getattr(self, "_last_save_failure_message", "")
+            message = self._take_config_save_failure()
             self.notify_observers(PersistenceFailed(
                 "設定",
                 f"{message}\n應用程式因設定尚未保存而維持開啟。".strip(),
@@ -391,7 +402,7 @@ class ClockLogic(ClockLogicFacade):
                 return
 
         # 關閉視窗
-        if hasattr(self.ui, 'root'):
-            self.ui.root.destroy()
-        elif hasattr(self.ui, 'destroy'):
+        if hasattr(self.ui, 'destroy'):
             self.ui.destroy()
+        elif hasattr(self.ui, 'root'):
+            self.ui.root.destroy()

@@ -1290,6 +1290,7 @@ class DigitalClock(Observer):
 
     def update_time(self) -> None:
         """主更新循環，負責 UI 更新與秒級邏輯檢查。"""
+        self.logic.report_config_save_failure()
         loop_start = time.perf_counter() if self.PERF_MONITOR_ENABLED else 0.0
         now = datetime.now()
         render_start = time.perf_counter() if self.PERF_MONITOR_ENABLED else 0.0
@@ -1332,6 +1333,13 @@ class DigitalClock(Observer):
             self._record_performance_sample(render_ms, loop_ms, logic_ms, logic_ran, is_animating)
 
         self.root.after(delay, self.update_time)
+
+    def destroy(self) -> None:
+        """取消此 Tk 應用程式的待執行回呼，再銷毀所有視窗。"""
+        for callback_id in self.root.after_info():
+            # 只取消 Tcl 排程；回呼命令由各自的 widget 負責清理。
+            self.root.tk.call("after", "cancel", callback_id)
+        self.root.destroy()
 
     def run(self) -> None:
         """啟動 tkinter 主迴圈。"""

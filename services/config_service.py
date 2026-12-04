@@ -334,10 +334,10 @@ class ConfigManager:
         self._get_writer().submit(snapshot)
         return True
 
-    def flush_config_saves(self, timeout: float | None = None) -> bool:
-        """等待此 manager 已排入的背景設定寫入。"""
+    def flush_config_saves(self, timeout: float | None = None, *, retry_failed: bool = False) -> bool:
+        """等待此 manager 已排入的背景設定寫入，並依需要重試失敗快照。"""
         writer = self._writer
-        return True if writer is None else writer.flush(timeout)
+        return True if writer is None else writer.flush(timeout, retry_failed=retry_failed)
 
     def close_config_writer(self) -> bool:
         """關閉共用 writer；供應用程式 shutdown 使用。"""
