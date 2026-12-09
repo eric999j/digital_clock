@@ -131,6 +131,35 @@ class TestContextMenuIntegration(unittest.TestCase):
         self.assertEqual(self._labels(settings)[:2], ["多時區", "---"])
         self.assertIs(settings.nametowidget(settings.entrycget(0, "menu")), menu.timezone_menu)
 
+    def test_browser_choice_sits_between_corner_radius_and_log_cleanup(self):
+        menu = self.clock.context_menu
+        labels = self._labels(menu)
+        settings = menu.nametowidget(menu.entrycget(labels.index("時鐘設定"), "menu"))
+        setting_labels = self._labels(settings)
+
+        self.assertEqual(
+            setting_labels[
+                setting_labels.index("圓角"):setting_labels.index("圓角") + 5
+            ],
+            ["圓角", "---", "瀏覽器選擇", "---", "日誌清理"],
+        )
+        self.assertEqual(self._labels(menu.browser_menu)[0], "系統預設")
+
+    def test_browser_menu_explains_when_no_browser_is_detected(self):
+        menu = self.clock.context_menu
+        with patch.object(
+            self.clock.logic.browser_service,
+            "available_browsers",
+            return_value=[],
+        ):
+            menu.refresh_browser_menu()
+
+        self.assertEqual(
+            self._labels(menu.browser_menu),
+            ["系統預設", "---", "未偵測到已安裝瀏覽器"],
+        )
+        self.assertEqual(menu.browser_menu.entrycget(2, "state"), "disabled")
+
     def test_random_theme_button_and_saved_theme_are_selectable(self):
         clock = self.clock
         menu = clock.context_menu

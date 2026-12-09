@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.launch_rules import (
     RULE_PROGRAM,
@@ -37,6 +37,9 @@ from ui.theme_utils import (
     themed_info,
 )
 
+if TYPE_CHECKING:
+    from services.browser_service import BrowserService
+
 _MIN_HEIGHT = 520
 _TYPE_LABELS = {'網頁': RULE_URL, '程式': RULE_PROGRAM}
 _TRIGGER_LABELS = {'整點時段': '', '程式啟動時': TRIGGER_STARTUP}
@@ -60,13 +63,15 @@ class HourlyWebWindow(tk.Toplevel):
     """用於設定整點啟動（網頁／程式）的彈出視窗。"""
 
     def __init__(self, parent: tk.Tk, callback: Callable, theme: dict[str, str] | None = None,
-                 current_config: dict[str, Any] | None = None, geometry: str = "560x520") -> None:
+                 current_config: dict[str, Any] | None = None, geometry: str = "560x520",
+                 browser_service: 'BrowserService | None' = None) -> None:
         super().__init__(parent)
         self.callback = callback
         self._rules: list[dict[str, Any]] = []
         self._editing_index: int | None = None
         self.theme = theme or {'bg': '#F0F0F0', 'fg': '#000000'}
         self.current_config = current_config or {}
+        self.browser_service = browser_service
         self._work_days_only = self.current_config.get('work_days_only', True)
         self._imported_work_days_only: bool | None = None
         self.transient(parent)
@@ -589,7 +594,13 @@ class HourlyWebWindow(tk.Toplevel):
             return
 
         try:
-            webbrowser.open(url)
+            opened = (
+                self.browser_service.open_url(url)
+                if self.browser_service is not None
+                else webbrowser.open(url)
+            )
+            if opened is False and self.browser_service is None:
+                self._show_error("無法開啟網頁，請檢查瀏覽器設定。")
         except Exception as e:
             self._show_error(f"無法開啟網頁：{e}")
 
@@ -658,7 +669,13 @@ class HourlyWebWindow(tk.Toplevel):
             self._show_error("請使用以 http:// 或 https:// 開頭的有效網址。")
             return
         try:
-            webbrowser.open(target)
+            opened = (
+                self.browser_service.open_url(target)
+                if self.browser_service is not None
+                else webbrowser.open(target)
+            )
+            if opened is False and self.browser_service is None:
+                self._show_error("無法開啟網頁，請檢查瀏覽器設定。")
         except Exception as e:
             self._show_error(f"無法開啟網頁：{e}")
 

@@ -277,6 +277,11 @@ Service 可以產生副作用，例如：
 - 發送 Observer 事件
 - 啟動或停止背景執行緒
 
+[`BrowserService`](../services/browser_service.py) 集中負責作業系統瀏覽器偵測、
+`system.browser_id` 偏好持久化，以及所有 HTTP/HTTPS 連結的開啟。整點啟動、
+提醒彈窗與待辦視窗的主應用程式路徑只呼叫這個 Service，避免各 UI 各自直接使用
+`webbrowser`。
+
 初學者可以記成：
 
 > Service = 怎麼執行這項功能。

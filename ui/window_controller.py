@@ -70,6 +70,7 @@ class WindowController:
                     geometry=self.ui.config['ui_behavior'][
                         'hourly_web_window_geometry'
                     ],
+                    browser_service=self.ui.logic.browser_service,
                 )
             except Exception as e:
                 logger.error("Error opening hourly web window: %s", e)
@@ -121,6 +122,7 @@ class WindowController:
                     self.ui._get_current_theme(),
                     geometry=geometry,
                     on_close=self.ui._save_todo_window_geometry,
+                    browser_service=self.ui.logic.browser_service,
                 )
             except Exception as e:
                 logger.error("Error opening todo window: %s", e)

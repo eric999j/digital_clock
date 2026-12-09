@@ -96,6 +96,7 @@ class ConfigManager:
                 },
                 "log_auto_clear_enabled": True,
                 "log_last_cleared_at": None,
+                "browser_id": "system",
                 "key_map": {
                     "cmd": "win",
                     "shift": "shift",

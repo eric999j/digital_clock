@@ -16,6 +16,7 @@ from core.typed_events import (
     ScreenshotTriggered,
     TypedEvent,
 )
+from services.browser_service import BrowserService
 from services.calendar_sync_service import CalendarSyncService
 from services.config_service import ConfigManager
 from services.config_store import persist_config
@@ -92,8 +93,13 @@ class ClockLogic(ClockLogicFacade):
             set_save_failure_callback(self._on_config_save_failed)
 
         # 初始化服務
+        self.browser_service = BrowserService(config_manager, self.notify_observers)
         self.reminder_service = ReminderService(config_manager, self.notify_observers)
-        self.hourly_service = HourlyWebService(config_manager, self.notify_observers)
+        self.hourly_service = HourlyWebService(
+            config_manager,
+            self.notify_observers,
+            browser_service=self.browser_service,
+        )
         self.todo_service = TodoService(config_manager, self.notify_observers)
         self.pause_manager = PauseManager(config_manager, self.notify_observers)
         self.countdown_service = CountdownService(self.notify_observers)

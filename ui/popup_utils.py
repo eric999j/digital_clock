@@ -7,6 +7,7 @@ import tkinter as tk
 import webbrowser
 from collections.abc import Callable, Sequence
 from tkinter import messagebox
+from typing import Any
 
 from core.url_validator import is_safe_url
 from ui.theme_utils import (
@@ -35,13 +36,29 @@ logger = logging.getLogger(__name__)
 _URL_PATTERN = re.compile(r'(https?://[^\s<>\"\']+)')
 
 
-def _open_url(url: str) -> None:
-    """在預設瀏覽器中開啟 URL；僅允許 http/https，其餘一律拒絕。"""
+def _resolve_browser_service(parent: tk.Misc | None) -> Any | None:
+    """從目前視窗往上尋找 DigitalClock 的瀏覽器服務。"""
+    widget = parent
+    seen: set[int] = set()
+    while widget is not None and id(widget) not in seen:
+        seen.add(id(widget))
+        service = getattr(widget, "browser_service", None)
+        if service is not None:
+            return service
+        widget = getattr(widget, "master", None)
+    return None
+
+
+def _open_url(url: str, browser_service: Any | None = None) -> None:
+    """以偏好瀏覽器開啟 URL；僅允許 http/https，其餘一律拒絕。"""
     url = url.strip() if isinstance(url, str) else url
     if not is_safe_url(url) or any(ord(c) < 32 or ord(c) == 127 for c in url):
         logger.warning("拒絕開啟不安全的 URL: %r", url)
         return
-    webbrowser.open(url)
+    if browser_service is not None:
+        browser_service.open_url(url)
+    else:
+        webbrowser.open(url)
 
 
 def _has_url(message: str) -> bool:
@@ -105,6 +122,7 @@ def _insert_inline_md(
     text_widget: tk.Text,
     text: str,
     link_color: str,
+    browser_service: Any | None = None,
 ) -> None:
     """將含有 Markdown 行內語法的文字插入 Text 元件。"""
     last = 0
@@ -128,14 +146,22 @@ def _insert_inline_md(
             text_widget.tag_configure(tag, foreground=link_color, underline=True)
             text_widget.tag_bind(tag, "<Enter>", lambda e, w=text_widget: w.configure(cursor="hand2"))
             text_widget.tag_bind(tag, "<Leave>", lambda e, w=text_widget: w.configure(cursor="arrow"))
-            text_widget.tag_bind(tag, "<Button-1>", lambda e, u=link_url: _open_url(u))
+            text_widget.tag_bind(
+                tag,
+                "<Button-1>",
+                lambda e, u=link_url: _open_url(u, browser_service),
+            )
             text_widget.insert(tk.END, link_text, tag)
         elif gd == 'url':
             tag = f"url_{m.start()}"
             text_widget.tag_configure(tag, foreground=link_color, underline=True)
             text_widget.tag_bind(tag, "<Enter>", lambda e, w=text_widget: w.configure(cursor="hand2"))
             text_widget.tag_bind(tag, "<Leave>", lambda e, w=text_widget: w.configure(cursor="arrow"))
-            text_widget.tag_bind(tag, "<Button-1>", lambda e, u=raw: _open_url(u))
+            text_widget.tag_bind(
+                tag,
+                "<Button-1>",
+                lambda e, u=raw: _open_url(u, browser_service),
+            )
             text_widget.insert(tk.END, raw, tag)
         last = m.end()
     if last < len(text):
@@ -149,6 +175,7 @@ def _insert_message(
     sys_font: str = "",
     actual_bg: str = "#ffffff",
     actual_fg: str = "#000000",
+    browser_service: Any | None = None,
 ) -> None:
     """將訊息以 Markdown 格式插入 Text 元件，支援標題、清單、行內格式與超連結。"""
     _configure_md_tags(text_widget, sys_font or get_ui_font_family(), actual_bg, actual_fg, link_color)
@@ -169,9 +196,9 @@ def _insert_message(
             indent, marker, content = list_m.group(1), list_m.group(2), list_m.group(3)
             bullet = '•' if not marker[0].isdigit() else f'{marker}'
             text_widget.insert(tk.END, f'{indent}{bullet} ')
-            _insert_inline_md(text_widget, content, link_color)
+            _insert_inline_md(text_widget, content, link_color, browser_service)
             continue
-        _insert_inline_md(text_widget, line, link_color)
+        _insert_inline_md(text_widget, line, link_color, browser_service)
 
 
 def _estimate_display_lines(message: str, chars_per_line: int = 38) -> int:
@@ -412,7 +439,15 @@ def show_reminder_popup_window(
             )
             text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
             scrollbar.config(command=text_widget.yview)
-            _insert_message(text_widget, message, link_color, sys_font, actual_bg, actual_fg)
+            _insert_message(
+                text_widget,
+                message,
+                link_color,
+                sys_font,
+                actual_bg,
+                actual_fg,
+                _resolve_browser_service(parent),
+            )
             text_widget.bind("<Key>", lambda e: "break")
             # 允許 Ctrl+C 複製、Ctrl+A 全選（比 <Key> 更具體，優先觸發）
             text_widget.bind("<Control-c>", lambda e: text_widget.event_generate("<<Copy>>") or "break")

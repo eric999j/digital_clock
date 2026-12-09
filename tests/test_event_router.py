@@ -3,6 +3,8 @@ import unittest
 from unittest.mock import MagicMock
 
 from core.typed_events import (
+    BrowserOpenFailed,
+    BrowserPreferenceUpdated,
     CalendarEventEnded,
     CalendarEventStarted,
     CalendarEventUpcoming,
@@ -79,6 +81,8 @@ class TestEventRouter(unittest.TestCase):
                 CalendarEventEnded,
                 ScreenshotTriggered,
                 PersistenceFailed,
+                BrowserPreferenceUpdated,
+                BrowserOpenFailed,
             },
         )
         event = ReminderDue({'message': 'hello'})

@@ -4,6 +4,8 @@ import tkinter as tk
 from typing import TYPE_CHECKING, Any
 
 from core.typed_events import (
+    BrowserOpenFailed,
+    BrowserPreferenceUpdated,
     CalendarEventEnded,
     CalendarEventStarted,
     CalendarEventUpcoming,
@@ -112,6 +114,26 @@ class FeatureEventController:
             window = self.ui._live_todo_window()
             if window is not None:
                 window.refresh()
+
+    def on_browser_preference_updated(self, event: BrowserPreferenceUpdated) -> None:
+        """同步右鍵選單中的瀏覽器偏好。"""
+        self.ui.config.setdefault('system', {})['browser_id'] = event.browser_id
+        self.ui.browser_var.set(event.browser_id)
+
+    def on_browser_open_failed(self, event: BrowserOpenFailed) -> None:
+        """顯示瀏覽器開啟失敗，並提示安裝或重新設定瀏覽器。"""
+        from ui.theme_utils import themed_error
+
+        themed_error(
+            self.ui.root,
+            (
+                f"無法使用「{event.browser_name}」開啟網址。\n\n"
+                "請確認已安裝瀏覽器，或從「時鐘設定 › 瀏覽器選擇」"
+                "改用系統預設或其他瀏覽器。"
+            ),
+            self.ui._get_current_theme(),
+            title="無法開啟瀏覽器",
+        )
 
     def on_pomodoro_tick(self, event: PomodoroTick) -> None:
         self.ui.update_pomodoro_display(event.phase, event.remaining_seconds)

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from core.clock_logic import ClockLogic
 from core.typed_events import (
+    BrowserOpenFailed,
     CalendarEventStarted,
     CountdownFinished,
     NotificationsReleased,
@@ -221,6 +222,25 @@ class TestMainWindowHandlers(unittest.TestCase):
             title="待辦儲存失敗",
         )
         todo_window.refresh.assert_called_once()
+
+    def test_browser_open_failure_shows_actionable_error(self):
+        ui = self._make_ui()
+        theme = {'bg': '#000', 'fg': '#fff'}
+        ui._get_current_theme = MagicMock(return_value=theme)
+
+        with patch("ui.theme_utils.themed_error") as error:
+            ui.update(BrowserOpenFailed(
+                "https://example.com",
+                "系統預設瀏覽器",
+            ))
+
+        error.assert_called_once()
+        args = error.call_args.args
+        self.assertIs(args[0], ui.root)
+        self.assertIn("無法使用「系統預設瀏覽器」", args[1])
+        self.assertIn("請確認已安裝瀏覽器", args[1])
+        self.assertEqual(args[2], theme)
+        self.assertEqual(error.call_args.kwargs["title"], "無法開啟瀏覽器")
 
     def test_reminder_snoozed_schedules_menu_refresh_without_touching_ui_config(self):
         ui = self._make_ui()

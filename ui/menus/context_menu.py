@@ -3,6 +3,7 @@ import tkinter.font as tkfont
 from tkinter import BooleanVar, Menu
 from typing import TYPE_CHECKING
 
+from services.browser_service import SYSTEM_BROWSER_ID
 from ui.menus.countdown_menu import CountdownMenu
 from ui.menus.pomodoro_menu import PomodoroMenu
 from ui.menus.timezone_menu import TimezoneMenu
@@ -125,6 +126,34 @@ class ContextMenu(Menu):
     def refresh_todo_menu(self) -> None:
         """同步「整點提醒到期待辦」勾選狀態（開啟右鍵選單時呼叫）。"""
         self.todo_remind_var.set(self.logic.is_todo_remind_enabled())
+
+    def refresh_browser_menu(self) -> None:
+        """重新偵測系統瀏覽器並同步目前選項。"""
+        end = self.browser_menu.index('end')
+        if end is not None:
+            self.browser_menu.delete(0, end)
+        selected = self.logic.browser_service.selected_browser_id()
+        self.ui.browser_var.set(selected)
+        self.browser_menu.add_radiobutton(
+            label="系統預設",
+            variable=self.ui.browser_var,
+            value=SYSTEM_BROWSER_ID,
+            command=lambda: self.ui.change_browser(SYSTEM_BROWSER_ID),
+        )
+        browsers = self.logic.browser_service.available_browsers()
+        for browser in browsers:
+            self.browser_menu.add_radiobutton(
+                label=browser.name,
+                variable=self.ui.browser_var,
+                value=browser.browser_id,
+                command=lambda browser_id=browser.browser_id: self.ui.change_browser(browser_id),
+            )
+        if not browsers:
+            self.browser_menu.add_separator()
+            self.browser_menu.add_command(
+                label="未偵測到已安裝瀏覽器",
+                state="disabled",
+            )
 
     def refresh_theme_menu(self) -> None:
         """更新開啟中的配色清單。"""
@@ -326,6 +355,12 @@ class ContextMenu(Menu):
                 command=lambda selected_radius=radius: self.ui.change_corner_radius(selected_radius),
             )
         clock_settings_menu.add_cascade(label="圓角", menu=corner_radius_menu)
+        clock_settings_menu.add_separator()
+
+        # 瀏覽器選擇
+        self.browser_menu = Menu(clock_settings_menu, tearoff=0)
+        self.refresh_browser_menu()
+        clock_settings_menu.add_cascade(label="瀏覽器選擇", menu=self.browser_menu)
         clock_settings_menu.add_separator()
 
         # 日誌清理

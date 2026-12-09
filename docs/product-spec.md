@@ -77,6 +77,12 @@
 2. **Given** 程式規則需手動啟用或測試，**When** 設定有效，**Then** 使用者先看到完整命令並確認後才執行。
 3. **Given** 規則來源為不支援的 XML 或無效目標，**When** 匯入或執行，**Then** 顯示可理解結果，且不阻擋其他有效規則。
 
+### P2 — 統一瀏覽器選擇
+
+1. **Given** 系統偵測到多個可用瀏覽器，**When** 使用者從「時鐘設定 › 瀏覽器選擇」選取其一，**Then** 所有應用程式內 HTTP/HTTPS 連結均由該瀏覽器開啟。
+2. **Given** 已選瀏覽器已移除，**When** 使用者再次開啟連結，**Then** 安全地退回作業系統預設瀏覽器，不讓啟動失敗阻斷其他功能。
+3. **Given** 系統未偵測到任何瀏覽器，**When** 使用者查看瀏覽器選單或開啟連結，**Then** 選單保留「系統預設」並顯示停用提示，實際開啟失敗時顯示主題化錯誤且其他功能持續運作。
+
 ## 4. 功能需求
 
 ### 時鐘與外觀
@@ -146,6 +152,7 @@
 | REQ-031 | 偵測 PrtScn 或 Win+Shift+S 後，時鐘 MUST 暫時隱藏並在設定時間後恢復；預設 2 秒。 |
 | REQ-032 | 全域按鍵監聽 MUST 只保留必要按鍵狀態，不儲存、不傳送、不記錄按鍵內容；後端失敗時 MUST 只停用此功能。 |
 | REQ-033 | 程式 MUST 支援標準啟動腳本及各平台 PyInstaller 打包；缺少選用 GUI／同步能力時核心時鐘仍可啟動。 |
+| REQ-034 | 使用者 MUST 能選擇系統預設或目前已安裝瀏覽器，且整點啟動、提醒、通知與待辦中的 http/https 連結 MUST 統一套用該偏好；未偵測到瀏覽器時 MUST 保留系統預設並在實際開啟失敗後提示。 |
 
 ## 5. 非功能需求
 
@@ -174,6 +181,7 @@
 - 缺少 `pynput` 或作業系統拒絕監聽：僅停用截圖躲避。
 - 缺少 `tkinterdnd2`：改由檔案選擇按鈕操作。
 - 開啟未知 URL scheme、空 URL 或無 host：拒絕。
+- 已選瀏覽器不存在或移除：退回系統預設瀏覽器；完全未偵測到瀏覽器時仍保留系統預設選項，實際開啟失敗時顯示錯誤並維持其他功能運作。
 - 設定與待辦採用本機儲存；不定義跨裝置衝突解決。
 
 ## 7. 核心資料
@@ -211,7 +219,7 @@
 | 整點啟動 | REQ-015–018 | `test_hourly_web_service.py`、`test_program_safety.py`、`test_task_xml_importer.py` |
 | 待辦 | REQ-019–025 | `test_todo_service.py`、`test_todo_store.py`、`test_todo_due_strategy.py` |
 | 勿擾與 ICS | REQ-026–030 | `test_pause_manager.py`、`test_vacation_schedule_service.py`、`test_calendar_sync_service.py` |
-| 系統整合 | REQ-031–033 | `test_keyboard_service.py`、`test_context_menu.py`、打包腳本 |
+| 系統整合 | REQ-031–034 | `test_keyboard_service.py`、`test_browser_service.py`、`test_context_menu.py`、打包腳本 |
 | 跨模組品質 | NFR-001–010 | `test_architecture_foundations.py`、`test_clock_logic_observer.py`、`test_coverage_boundaries.py` |
 
 ## 10. 文件治理

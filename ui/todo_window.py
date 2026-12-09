@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.todo_commands import (
     POSITION_AFTER,
@@ -31,6 +31,9 @@ from ui.theme_utils import (
     themed_error,
 )
 from ui.todo_edit_dialog import STYLE_PREFIX, TodoEditDialog
+
+if TYPE_CHECKING:
+    from services.browser_service import BrowserService
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,7 @@ class TodoWindow(tk.Toplevel):
         theme: dict[str, str] | None = None,
         geometry: str = "760x560",
         on_close: Callable[[str], None] | None = None,
+        browser_service: 'BrowserService | None' = None,
     ) -> None:
         """
         Args:
@@ -84,11 +88,13 @@ class TodoWindow(tk.Toplevel):
             theme: 時鐘目前的主題配色
             geometry: 視窗大小（WxH）
             on_close: 關閉時以「WxH」呼叫，供儲存視窗大小
+            browser_service: 共用瀏覽器偏好服務
         """
         super().__init__(parent)
         self.service = service
         self.theme = theme or {'bg': '#F0F0F0', 'fg': '#000000'}
         self._on_close = on_close
+        self.browser_service = browser_service
         self._collapsed: set[str] = set()
         self._filter_modes = dict(FILTER_MODES)
         self._filter_labels = {label: mode for mode, label in FILTER_MODES}
@@ -483,7 +489,10 @@ class TodoWindow(tk.Toplevel):
         if not task.link:
             return
         if is_safe_url(task.link):
-            webbrowser.open_new_tab(task.link)
+            if self.browser_service is not None:
+                self.browser_service.open_url(task.link)
+            else:
+                webbrowser.open_new_tab(task.link)
         else:
             themed_error(self, "連結僅支援 http / https 網址", self.theme)
 

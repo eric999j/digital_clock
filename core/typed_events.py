@@ -23,6 +23,23 @@ class PersistenceFailed(TypedEvent):
 
 
 @dataclass(frozen=True)
+class BrowserPreferenceUpdated(TypedEvent):
+    """預設瀏覽器偏好已更新。"""
+
+    browser_id: str
+    name: ClassVar[str] = Events.BROWSER_PREFERENCE_UPDATED
+
+
+@dataclass(frozen=True)
+class BrowserOpenFailed(TypedEvent):
+    """瀏覽器無法開啟指定網址。"""
+
+    url: str
+    browser_name: str
+    name: ClassVar[str] = Events.BROWSER_OPEN_FAILED
+
+
+@dataclass(frozen=True)
 class PomodoroPhaseChanged(TypedEvent):
     """番茄鐘階段改變。"""
 

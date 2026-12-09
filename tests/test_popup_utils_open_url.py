@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from ui import popup_utils
 
@@ -24,6 +25,20 @@ class OpenUrlSafetyTests(unittest.TestCase):
             with patch("ui.popup_utils.webbrowser.open") as mock_open:
                 popup_utils._open_url(url)
                 mock_open.assert_not_called()
+
+    def test_selected_browser_service_opens_safe_url(self) -> None:
+        browser = MagicMock()
+
+        popup_utils._open_url("https://example.com", browser)
+
+        browser.open_url.assert_called_once_with("https://example.com")
+
+    def test_browser_service_is_resolved_from_parent_hierarchy(self) -> None:
+        browser = MagicMock()
+        root = SimpleNamespace(browser_service=browser, master=None)
+        child = SimpleNamespace(master=root)
+
+        self.assertIs(popup_utils._resolve_browser_service(child), browser)
 
 
 if __name__ == "__main__":

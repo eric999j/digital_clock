@@ -3,7 +3,7 @@ import logging
 import webbrowser
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from services.config_service import ConfigManager
 from services.config_store import persist_config
@@ -24,21 +24,31 @@ from core.typed_events import HourlyWebDue, HourlyWebUpdated, TypedEvent
 from core.url_validator import is_safe_url
 from strategies.hourly_web_strategy import HourlyWebReminderStrategy
 
+if TYPE_CHECKING:
+    from services.browser_service import BrowserService
+
 
 class HourlyWebService:
     """處理整點啟動（網頁與程式）的邏輯。"""
 
-    def __init__(self, config_manager: ConfigManager, notify_callback: Callable[[TypedEvent], None]):
+    def __init__(
+        self,
+        config_manager: ConfigManager,
+        notify_callback: Callable[[TypedEvent], None],
+        browser_service: 'BrowserService | None' = None,
+    ) -> None:
         """
         初始化整點啟動服務。
 
         Args:
             config_manager: 設定管理器
             notify_callback: 型別化事件通知回調
+            browser_service: 共用瀏覽器偏好與啟動服務
         """
         self.config_manager = config_manager
         self.notify = notify_callback
         self.strategy = HourlyWebReminderStrategy()
+        self.browser_service = browser_service
 
     @property
     def config(self) -> dict[str, Any]:
@@ -126,7 +136,13 @@ class HourlyWebService:
             logger.warning("Refusing to open URL with unsupported scheme: %r", url)
             return False
         try:
-            webbrowser.open(url, new=2)
+            opened = (
+                self.browser_service.open_url(url, new=2)
+                if self.browser_service is not None
+                else webbrowser.open(url, new=2)
+            )
+            if opened is False:
+                return False
             self.notify(HourlyWebDue(url))
             return True
         except Exception as e:

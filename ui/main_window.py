@@ -40,6 +40,7 @@ class DigitalClock(Observer):
         self.root = tk.Tk()
         self._ui_scale: float = get_scale_factor(self.root)
         self.logic = ClockLogic(self, config_manager)
+        self.root.browser_service = self.logic.browser_service
         self.logic.add_observer(self)  # 註冊為 observer
         self.config = self.logic.get_ui_config()
         self.window_controller = WindowController(self)
@@ -95,6 +96,9 @@ class DigitalClock(Observer):
         self.corner_radius_var = tk.IntVar(value=app_conf['corner_radius'])
         self.log_auto_clear_var = tk.BooleanVar(
             value=self.config.get('system', {}).get('log_auto_clear_enabled', True)
+        )
+        self.browser_var = tk.StringVar(
+            value=self.logic.browser_service.selected_browser_id()
         )
         self.drag_offset: dict[str, int] = {'x': 0, 'y': 0}
         # 當滑鼠移至時間標籤上方時，暫停時間更新並顯示日期
@@ -458,6 +462,7 @@ class DigitalClock(Observer):
             self.context_menu.pomodoro_menu.update_menu()
             self.context_menu.refresh_todo_menu()
             self.context_menu.refresh_notification_menu()
+            self.context_menu.refresh_browser_menu()
             popup_x, popup_y = self._context_menu_position(event.x_root, event.y_root)
             # 暫時取消時鐘置頂，避免子選單（如勿擾模式）被時鐘本體遮擋
             self.root.attributes('-topmost', False)
@@ -623,6 +628,23 @@ class DigitalClock(Observer):
         # 重新繪製當前顯示的文字
         if self._current_display_text:
             self._draw_static_text(self._current_display_text)
+        self._schedule_current_config_save()
+
+    def change_browser(self, browser_id: str) -> None:
+        """變更所有應用程式連結使用的瀏覽器。"""
+        try:
+            self.logic.browser_service.select_browser(browser_id)
+        except ValueError as error:
+            themed_error(
+                self.root,
+                str(error),
+                self._get_current_theme(),
+                title="瀏覽器無法使用",
+            )
+            self.browser_var.set(self.logic.browser_service.selected_browser_id())
+            return
+        self.config.setdefault('system', {})['browser_id'] = browser_id
+        self.browser_var.set(browser_id)
         self._schedule_current_config_save()
 
     def change_font_size(self, font_size: int) -> None:

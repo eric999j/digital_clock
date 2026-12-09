@@ -3,6 +3,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from core.typed_events import (
+    BrowserOpenFailed,
+    BrowserPreferenceUpdated,
     CalendarEventEnded,
     CalendarEventStarted,
     CalendarEventUpcoming,
@@ -81,4 +83,6 @@ def build_event_handlers(
         CalendarEventEnded: controller.on_calendar_event_ended,
         ScreenshotTriggered: controller.on_screenshot_triggered,
         PersistenceFailed: controller.on_persistence_failed,
+        BrowserPreferenceUpdated: controller.on_browser_preference_updated,
+        BrowserOpenFailed: controller.on_browser_open_failed,
     }

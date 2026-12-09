@@ -69,6 +69,26 @@ class TestHourlyLaunchWindow(unittest.TestCase):
         self.assertEqual(self.window._add_url_entry.get(), '')
         self.assertIn('[程式]', self.window._rules_listbox.get(0))
 
+    def test_test_url_uses_selected_browser_service(self):
+        browser = MagicMock()
+        browser.open_url.return_value = True
+        self.window.browser_service = browser
+        self.window._add_url_entry.insert(0, 'https://manual.example')
+
+        self.window._test_target()
+
+        browser.open_url.assert_called_once_with('https://manual.example')
+
+    def test_selected_browser_failure_relies_on_shared_error_event(self):
+        browser = MagicMock()
+        browser.open_url.return_value = False
+        self.window.browser_service = browser
+        self.window._add_url_entry.insert(0, 'https://manual.example')
+
+        self.window._test_target()
+
+        self.assertEqual(self.errors, [])
+
     def test_invalid_inputs_show_error_and_add_nothing(self):
         self.window._add_rule()  # 空白
         self.window._add_url_entry.insert(0, 'file:///etc/passwd')

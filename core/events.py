@@ -62,3 +62,7 @@ class Events:
 
     # 本機資料持久化
     PERSISTENCE_FAILED = 'persistence_failed'
+
+    # 瀏覽器偏好
+    BROWSER_PREFERENCE_UPDATED = 'browser_preference_updated'
+    BROWSER_OPEN_FAILED = 'browser_open_failed'

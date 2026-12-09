@@ -255,6 +255,27 @@ class TestTodoWindow(unittest.TestCase):
             self.window._maybe_open_link(self._hit(linked.id, column='#3'), linked.id)
         opener.assert_not_called()
 
+    def test_link_opens_with_selected_browser_service(self) -> None:
+        linked = self.service.add_task("瀏覽器連結", link="https://example.com/browser")
+        browser = MagicMock()
+        browser.open_url.return_value = True
+        self.window.browser_service = browser
+
+        self.window._maybe_open_link(self._hit(linked.id), linked.id)
+
+        browser.open_url.assert_called_once_with("https://example.com/browser")
+
+    def test_selected_browser_failure_does_not_show_duplicate_error(self) -> None:
+        linked = self.service.add_task("瀏覽器連結", link="https://example.com/browser")
+        browser = MagicMock()
+        browser.open_url.return_value = False
+        self.window.browser_service = browser
+
+        with patch("ui.todo_window.themed_error") as error:
+            self.window._maybe_open_link(self._hit(linked.id), linked.id)
+
+        error.assert_not_called()
+
     def test_unsafe_link_is_refused_with_error_popup(self) -> None:
         task = self.service.add_task("壞連結")
         task.link = "file:///C:/Windows/System32/calc.exe"

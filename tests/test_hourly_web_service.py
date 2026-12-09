@@ -70,6 +70,20 @@ class TestHourlyWebService(unittest.TestCase):
             mock_open.assert_any_call(url, new=2)
         mock_bring.assert_called_once()
 
+    def test_check_uses_selected_browser_service(self):
+        browser = MagicMock()
+        browser.open_url.return_value = True
+        service = HourlyWebService(self.mock_config_mgr, self.mock_notify, browser_service=browser)
+        service.strategy = MagicMock()
+        service.strategy.check.return_value = [{'url': 'https://selected.example'}]
+
+        service.check(
+            now=datetime(2025, 1, 1, 9, 0, 0),
+            config={'hourly_web_reminder': {}},
+        )
+
+        browser.open_url.assert_called_once_with('https://selected.example', new=2)
+
     def test_check_skips_unsafe_urls_and_opens_the_rest(self):
         """不安全 URL 應被跳過但不影響其餘 URL 開啟。"""
         now = datetime(2025, 1, 1, 9, 0, 0)
